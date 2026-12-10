@@ -1,5 +1,5 @@
 import MapView, { Region } from 'react-native-maps';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 const initialRegion: Region = {
   latitude: -33.9608,
@@ -11,12 +11,20 @@ const initialRegion: Region = {
 export default function MapScreen() {
   return (
     <View style={styles.container}>
-      <MapView
-        style={styles.map}
-        initialRegion={initialRegion}
-        showsCompass
-        showsScale
-      />
+      <View style={styles.header}>
+        <Text style={styles.title}>StandaloneMap</Text>
+        <Text style={styles.status}>Android native screen loaded</Text>
+      </View>
+
+      <View style={styles.mapContainer}>
+        <MapView
+          style={styles.map}
+          initialRegion={initialRegion}
+          showsCompass
+          showsScale
+          onMapReady={() => console.log('StandaloneMap: native map is ready')}
+        />
+      </View>
     </View>
   );
 }
@@ -24,8 +32,30 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#ffffff',
+  },
+  header: {
+    paddingTop: 56,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    backgroundColor: '#e8f2f6',
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: '600',
+    color: '#172b3a',
+  },
+  status: {
+    marginTop: 4,
+    fontSize: 14,
+    color: '#52616b',
+  },
+  mapContainer: {
+    flex: 1,
+    backgroundColor: '#dce8ed',
   },
   map: {
-    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
   },
 });
