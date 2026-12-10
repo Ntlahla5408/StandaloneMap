@@ -61,6 +61,15 @@ export default function MapScreen() {
     });
   }, [mapReady, roadRoute]);
 
+  const showFullRoute = () => {
+    if (!roadRoute || !mapRef.current) return;
+    setSelectedMarkerId(null);
+    mapRef.current.fitToCoordinates(roadRoute.coordinates, {
+      edgePadding: { top: 48, right: 48, bottom: 48, left: 48 },
+      animated: true,
+    });
+  };
+
   const focusMarker = (marker: MapMarkerData) => {
     setSelectedMarkerId(marker.id);
     mapRef.current?.animateToRegion(
@@ -126,6 +135,14 @@ export default function MapScreen() {
             </Pressable>
           ))}
         </ScrollView>
+        <Pressable
+          accessibilityRole="button"
+          disabled={!roadRoute}
+          onPress={showFullRoute}
+          style={[styles.fullRouteButton, !roadRoute && styles.fullRouteButtonDisabled]}
+        >
+          <Text style={styles.fullRouteButtonText}>Show full route</Text>
+        </Pressable>
       </View>
 
       <View style={styles.mapContainer}>
@@ -249,6 +266,22 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
     paddingRight: 8,
     gap: 8,
+  },
+  fullRouteButton: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: '#176b87',
+  },
+  fullRouteButtonDisabled: {
+    opacity: 0.45,
+  },
+  fullRouteButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#ffffff',
   },
   markerButton: {
     paddingHorizontal: 12,
