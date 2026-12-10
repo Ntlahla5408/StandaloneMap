@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM } from './mapConfig';
 import { MapMarkerData } from './mapMarkers';
 import RouteDirections from './RouteDirections';
-import { RouteInstruction } from './routingService';
+import type { RouteInstruction } from './routingService';
 import { useRoutePlanner } from './useRoutePlanner';
 
 const initialCenter: [number, number] = [
