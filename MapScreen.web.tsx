@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM } from './mapConfig';
-import { MAP_MARKERS } from './mapMarkers';
+import { MAP_MARKERS, MapMarkerData } from './mapMarkers';
 
 const initialCenter: [number, number] = [
   INITIAL_MAP_CENTER.longitude,
@@ -12,7 +12,28 @@ const initialCenter: [number, number] = [
 
 export default function MapScreen() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const [mapStatus, setMapStatus] = useState('Loading map…');
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerRefs = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const [mapReady, setMapReady] = useState(false);
+  const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+
+  const selectedMarker = MAP_MARKERS.find(
+    (marker) => marker.id === selectedMarkerId,
+  );
+
+  const focusMarker = (marker: MapMarkerData) => {
+    setSelectedMarkerId(marker.id);
+    mapRef.current?.flyTo({
+      center: [marker.coordinate.longitude, marker.coordinate.latitude],
+      zoom: 15,
+      essential: true,
+    });
+
+    const mapMarker = markerRefs.current.get(marker.id);
+    if (mapMarker && !mapMarker.getPopup()?.isOpen()) {
+      mapMarker.togglePopup();
+    }
+  };
 
   useEffect(() => {
     if (!mapContainerRef.current) {
@@ -27,6 +48,8 @@ export default function MapScreen() {
       attributionControl: true,
     });
 
+    mapRef.current = map;
+
     map.addControl(
       new maplibregl.NavigationControl({ showCompass: true }),
       'top-right',
@@ -34,7 +57,7 @@ export default function MapScreen() {
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     map.once('load', () => {
-      setMapStatus(`Map ready · ${MAP_MARKERS.length} shared marker(s)`);
+      setMapReady(true);
     });
 
     map.on('error', (event) => {
@@ -55,20 +78,26 @@ export default function MapScreen() {
       const popup = new maplibregl.Popup({ offset: 25 }).setDOMContent(popupContent);
 
       popup.on('open', () => {
-        setMapStatus(`${marker.title} selected`);
+        setSelectedMarkerId(marker.id);
       });
       popup.on('close', () => {
-        setMapStatus(`Map ready · ${MAP_MARKERS.length} shared marker(s)`);
+        setSelectedMarkerId((currentId) =>
+          currentId === marker.id ? null : currentId,
+        );
       });
 
-      new maplibregl.Marker({ color: '#176b87' })
+      const mapMarker = new maplibregl.Marker({ color: '#176b87' })
         .setLngLat([marker.coordinate.longitude, marker.coordinate.latitude])
         .setPopup(popup)
         .addTo(map);
+
+      markerRefs.current.set(marker.id, mapMarker);
     });
 
     return () => {
       map.remove();
+      mapRef.current = null;
+      markerRefs.current.clear();
     };
   }, []);
 
@@ -77,8 +106,39 @@ export default function MapScreen() {
       <View style={styles.header}>
         <View>
           <Text style={styles.title}>StandaloneMap</Text>
-          <Text style={styles.status}>{mapStatus}</Text>
+          <Text style={styles.status}>
+            {selectedMarker
+              ? `${selectedMarker.title} selected`
+              : mapReady
+                ? `Map ready · ${MAP_MARKERS.length} shared marker(s)`
+                : 'Loading map…'}
+          </Text>
         </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.markerList}
+        >
+          {MAP_MARKERS.map((marker) => (
+            <Pressable
+              key={marker.id}
+              onPress={() => focusMarker(marker)}
+              style={[
+                styles.markerButton,
+                selectedMarkerId === marker.id && styles.markerButtonSelected,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.markerButtonText,
+                  selectedMarkerId === marker.id && styles.markerButtonTextSelected,
+                ]}
+              >
+                {marker.title}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       </View>
 
       <View style={styles.mapContainer}>
@@ -97,7 +157,7 @@ const styles = StyleSheet.create({
   header: {
     paddingTop: 20,
     paddingHorizontal: 20,
-    paddingBottom: 14,
+    paddingBottom: 12,
     backgroundColor: '#e8f2f6',
   },
   title: {
@@ -109,6 +169,32 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 13,
     color: '#52616b',
+  },
+  markerList: {
+    paddingTop: 12,
+    paddingBottom: 2,
+    paddingRight: 8,
+    gap: 8,
+  },
+  markerButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#b8cbd3',
+  },
+  markerButtonSelected: {
+    backgroundColor: '#176b87',
+    borderColor: '#176b87',
+  },
+  markerButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#244452',
+  },
+  markerButtonTextSelected: {
+    color: '#ffffff',
   },
   mapContainer: {
     flex: 1,
