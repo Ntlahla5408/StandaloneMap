@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import MapView, { Marker, Polyline, Region } from 'react-native-maps';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { INITIAL_MAP_REGION } from './mapConfig';
-import { MAP_MARKERS, MapMarkerData } from './mapMarkers';
-import { MAP_ROUTES } from './mapRoutes';
-import { DrivingRouteResult, getDrivingRoute } from './routingService';
+import { MapMarkerData } from './mapMarkers';
+import { useRoutePlanner } from './useRoutePlanner';
 
 const initialRegion: Region = INITIAL_MAP_REGION;
 
@@ -23,52 +29,32 @@ function formatDuration(seconds: number): string {
 
 export default function MapScreen() {
   const mapRef = useRef<MapView | null>(null);
-  const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
-  const [roadRoute, setRoadRoute] = useState<DrivingRouteResult | null>(null);
-  const [routeStatus, setRouteStatus] = useState('Calculating road route…');
+  const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const {
+    stops,
+    roadRoute,
+    routeStatus,
+    isRouting,
+    searchQuery,
+    setSearchQuery,
+    searchResults,
+    searchStatus,
+    isSearching,
+    searchForLocations,
+    addStop,
+    removeStop,
+  } = useRoutePlanner();
 
-  const selectedMarker = MAP_MARKERS.find(
-    (marker) => marker.id === selectedMarkerId,
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    getDrivingRoute(MAP_ROUTES[0], controller.signal)
-      .then((result) => {
-        setRoadRoute(result);
-        setRouteStatus(
-          `Road route · ${formatDistance(result.distanceMeters)} · ${formatDuration(result.durationSeconds)}`,
-        );
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = error instanceof Error ? error.message : 'Unknown routing error';
-        setRouteStatus(`Road route unavailable · ${message}`);
-        console.error('StandaloneMap: routing error', error);
-      });
-
-    return () => controller.abort();
-  }, []);
+  const selectedMarker = stops.find((stop) => stop.id === selectedMarkerId);
 
   useEffect(() => {
     if (!mapReady || !roadRoute || !mapRef.current) return;
-
     mapRef.current.fitToCoordinates(roadRoute.coordinates, {
-      edgePadding: { top: 48, right: 48, bottom: 48, left: 48 },
+      edgePadding: { top: 56, right: 48, bottom: 56, left: 48 },
       animated: true,
     });
   }, [mapReady, roadRoute]);
-
-  const showFullRoute = () => {
-    if (!roadRoute || !mapRef.current) return;
-    setSelectedMarkerId(null);
-    mapRef.current.fitToCoordinates(roadRoute.coordinates, {
-      edgePadding: { top: 48, right: 48, bottom: 48, left: 48 },
-      animated: true,
-    });
-  };
 
   const focusMarker = (marker: MapMarkerData) => {
     setSelectedMarkerId(marker.id);
@@ -82,16 +68,37 @@ export default function MapScreen() {
     );
   };
 
+  const showFullRoute = () => {
+    if (!roadRoute || !mapRef.current) return;
+    setSelectedMarkerId(null);
+    mapRef.current.fitToCoordinates(roadRoute.coordinates, {
+      edgePadding: { top: 56, right: 48, bottom: 56, left: 48 },
+      animated: true,
+    });
+  };
+
+  const selectSearchResult = (result: (typeof searchResults)[number]) => {
+    addStop(result);
+    setSelectedMarkerId(null);
+  };
+
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <ScrollView
+        style={styles.header}
+        contentContainerStyle={styles.headerContent}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={styles.title}>StandaloneMap</Text>
         <Text style={styles.status}>
-          {selectedMarker ? `${selectedMarker.title} selected` : routeStatus}
+          {selectedMarker
+            ? `${selectedMarker.title} selected`
+            : roadRoute
+              ? `${routeStatus} · ${formatDistance(roadRoute.distanceMeters)} · ${formatDuration(roadRoute.durationSeconds)}`
+              : routeStatus}
         </Text>
-        <Text style={styles.routeLabel}>
-          {MAP_ROUTES[0].title} · real road route (driving)
-        </Text>
+        <Text style={styles.routeLabel}>Route planner · driving</Text>
+
         <View style={styles.legend}>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, styles.startDot]} />
@@ -99,7 +106,7 @@ export default function MapScreen() {
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, styles.waypointDot]} />
-            <Text style={styles.legendText}>Intermediate stop</Text>
+            <Text style={styles.legendText}>Stop</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, styles.destinationDot]} />
@@ -110,40 +117,88 @@ export default function MapScreen() {
             <Text style={styles.legendText}>Driving route</Text>
           </View>
         </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.markerList}
-        >
-          {MAP_MARKERS.map((marker) => (
-            <Pressable
-              key={marker.id}
-              onPress={() => focusMarker(marker)}
-              style={[
-                styles.markerButton,
-                selectedMarkerId === marker.id && styles.markerButtonSelected,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.markerButtonText,
-                  selectedMarkerId === marker.id && styles.markerButtonTextSelected,
-                ]}
-              >
-                {marker.title}
-              </Text>
+
+        <Text style={styles.sectionTitle}>Find a place to add</Text>
+        <View style={styles.searchRow}>
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onSubmitEditing={searchForLocations}
+            placeholder="Search an address or place"
+            placeholderTextColor="#71818a"
+            returnKeyType="search"
+            style={styles.searchInput}
+            accessibilityLabel="Search for a place"
+          />
+          <Pressable
+            accessibilityRole="button"
+            disabled={isSearching || searchQuery.trim().length < 3}
+            onPress={searchForLocations}
+            style={[
+              styles.searchButton,
+              (isSearching || searchQuery.trim().length < 3) && styles.disabledButton,
+            ]}
+          >
+            <Text style={styles.searchButtonText}>
+              {isSearching ? 'Searching…' : 'Search'}
+            </Text>
+          </Pressable>
+        </View>
+        {!!searchStatus && <Text style={styles.searchStatus}>{searchStatus}</Text>}
+        {searchResults.map((result) => (
+          <Pressable
+            key={result.id}
+            onPress={() => selectSearchResult(result)}
+            style={styles.searchResult}
+          >
+            <Text style={styles.searchResultTitle}>{result.title}</Text>
+            <Text style={styles.searchResultDescription} numberOfLines={2}>
+              {result.displayName}
+            </Text>
+            <Text style={styles.addLabel}>+ Add stop</Text>
+          </Pressable>
+        ))}
+        <Text style={styles.attribution}>Place search by OpenStreetMap contributors.</Text>
+
+        <View style={styles.stopsHeading}>
+          <Text style={styles.sectionTitle}>Your route ({stops.length} stops)</Text>
+          <Text style={styles.stopsHint}>Added in travel order</Text>
+        </View>
+        {stops.map((stop, index) => (
+          <View key={stop.id} style={styles.stopRow}>
+            <View style={[
+              styles.stopNumber,
+              index === 0 ? styles.startNumber : index === stops.length - 1 ? styles.destinationNumber : styles.waypointNumber,
+            ]}>
+              <Text style={styles.stopNumberText}>{index + 1}</Text>
+            </View>
+            <Pressable style={styles.stopDetails} onPress={() => focusMarker(stop)}>
+              <Text style={styles.stopTitle} numberOfLines={1}>{stop.title}</Text>
+              <Text style={styles.stopDescription} numberOfLines={1}>{stop.description}</Text>
             </Pressable>
-          ))}
-        </ScrollView>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${stop.title}`}
+              onPress={() => {
+                removeStop(stop.id);
+                setSelectedMarkerId(null);
+              }}
+              style={styles.removeButton}
+            >
+              <Text style={styles.removeButtonText}>Remove</Text>
+            </Pressable>
+          </View>
+        ))}
+
         <Pressable
           accessibilityRole="button"
-          disabled={!roadRoute}
+          disabled={!roadRoute || isRouting}
           onPress={showFullRoute}
-          style={[styles.fullRouteButton, !roadRoute && styles.fullRouteButtonDisabled]}
+          style={[styles.fullRouteButton, (!roadRoute || isRouting) && styles.disabledButton]}
         >
           <Text style={styles.fullRouteButtonText}>Show full route</Text>
         </Pressable>
-      </View>
+      </ScrollView>
 
       <View style={styles.mapContainer}>
         <MapView
@@ -152,10 +207,7 @@ export default function MapScreen() {
           initialRegion={initialRegion}
           showsCompass
           showsScale
-          onMapReady={() => {
-            console.log('StandaloneMap: native map is ready');
-            setMapReady(true);
-          }}
+          onMapReady={() => setMapReady(true)}
         >
           {roadRoute && (
             <>
@@ -175,20 +227,20 @@ export default function MapScreen() {
               />
             </>
           )}
-          {MAP_MARKERS.map((marker, index) => (
+          {stops.map((stop, index) => (
             <Marker
-              key={marker.id}
-              coordinate={marker.coordinate}
-              title={marker.title}
-              description={marker.description}
+              key={stop.id}
+              coordinate={stop.coordinate}
+              title={stop.title}
+              description={stop.description}
               pinColor={
                 index === 0
                   ? '#16a34a'
-                  : index === MAP_MARKERS.length - 1
+                  : index === stops.length - 1
                     ? '#dc2626'
                     : '#176b87'
               }
-              onPress={() => setSelectedMarkerId(marker.id)}
+              onPress={() => setSelectedMarkerId(stop.id)}
             />
           ))}
         </MapView>
@@ -198,32 +250,17 @@ export default function MapScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-  },
+  container: { flex: 1, backgroundColor: '#ffffff' },
   header: {
-    paddingTop: 56,
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    maxHeight: '56%',
+    flexGrow: 0,
+    paddingHorizontal: 18,
     backgroundColor: '#e8f2f6',
   },
-  title: {
-    fontSize: 22,
-    fontWeight: '600',
-    color: '#172b3a',
-  },
-  status: {
-    marginTop: 4,
-    fontSize: 14,
-    color: '#52616b',
-  },
-  routeLabel: {
-    marginTop: 5,
-    fontSize: 12,
-    color: '#176b87',
-  },
-
+  headerContent: { paddingTop: 48, paddingBottom: 14 },
+  title: { fontSize: 22, fontWeight: '700', color: '#172b3a' },
+  status: { marginTop: 4, fontSize: 13, color: '#52616b' },
+  routeLabel: { marginTop: 5, fontSize: 12, color: '#176b87', fontWeight: '600' },
   legend: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -232,83 +269,80 @@ const styles = StyleSheet.create({
     rowGap: 7,
     marginTop: 9,
   },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendDot: { width: 9, height: 9, borderRadius: 5 },
+  startDot: { backgroundColor: '#16a34a' },
+  waypointDot: { backgroundColor: '#176b87' },
+  destinationDot: { backgroundColor: '#dc2626' },
+  routeSwatch: { width: 18, height: 4, borderRadius: 2, backgroundColor: '#0878f9' },
+  legendText: { fontSize: 11, color: '#52616b' },
+  sectionTitle: { marginTop: 13, fontSize: 13, fontWeight: '700', color: '#244452' },
+  searchRow: { flexDirection: 'row', gap: 8, marginTop: 7 },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    borderWidth: 1,
+    borderColor: '#b8cbd3',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#ffffff',
+    color: '#172b3a',
+    fontSize: 13,
   },
-  legendDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-  },
-  startDot: {
-    backgroundColor: '#16a34a',
-  },
-  waypointDot: {
+  searchButton: {
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 10,
     backgroundColor: '#176b87',
   },
-  destinationDot: {
-    backgroundColor: '#dc2626',
+  searchButtonText: { color: '#ffffff', fontWeight: '700', fontSize: 12 },
+  disabledButton: { opacity: 0.45 },
+  searchStatus: { marginTop: 6, fontSize: 11, color: '#52616b' },
+  searchResult: {
+    marginTop: 7,
+    padding: 10,
+    borderRadius: 9,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#d4e1e6',
   },
-  routeSwatch: {
-    width: 18,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#0878f9',
+  searchResultTitle: { fontSize: 12, fontWeight: '700', color: '#172b3a' },
+  searchResultDescription: { marginTop: 2, fontSize: 10, color: '#52616b' },
+  addLabel: { marginTop: 4, fontSize: 11, fontWeight: '700', color: '#176b87' },
+  attribution: { marginTop: 5, fontSize: 9, color: '#71818a' },
+  stopsHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  stopsHint: { marginTop: 13, fontSize: 10, color: '#71818a' },
+  stopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginTop: 8,
+    padding: 8,
+    borderRadius: 9,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#d4e1e6',
   },
-  legendText: {
-    fontSize: 11,
-    color: '#52616b',
-  },
-  markerList: {
-    paddingTop: 12,
-    paddingBottom: 2,
-    paddingRight: 8,
-    gap: 8,
-  },
+  stopNumber: { width: 23, height: 23, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  startNumber: { backgroundColor: '#16a34a' },
+  waypointNumber: { backgroundColor: '#176b87' },
+  destinationNumber: { backgroundColor: '#dc2626' },
+  stopNumberText: { color: '#ffffff', fontSize: 11, fontWeight: '700' },
+  stopDetails: { flex: 1, minWidth: 0 },
+  stopTitle: { color: '#244452', fontSize: 12, fontWeight: '700' },
+  stopDescription: { marginTop: 2, color: '#71818a', fontSize: 10 },
+  removeButton: { paddingHorizontal: 8, paddingVertical: 6 },
+  removeButtonText: { color: '#b42318', fontSize: 10, fontWeight: '700' },
   fullRouteButton: {
     alignSelf: 'flex-start',
     marginTop: 10,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: 18,
     backgroundColor: '#176b87',
   },
-  fullRouteButtonDisabled: {
-    opacity: 0.45,
-  },
-  fullRouteButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#ffffff',
-  },
-  markerButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 18,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#b8cbd3',
-  },
-  markerButtonSelected: {
-    backgroundColor: '#176b87',
-    borderColor: '#176b87',
-  },
-  markerButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#244452',
-  },
-  markerButtonTextSelected: {
-    color: '#ffffff',
-  },
-  mapContainer: {
-    flex: 1,
-    backgroundColor: '#dce8ed',
-  },
-  map: {
-    width: '100%',
-    height: '100%',
-  },
+  fullRouteButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
+  mapContainer: { flex: 1, minHeight: 180, backgroundColor: '#dce8ed' },
+  map: { width: '100%', height: '100%' },
 });
