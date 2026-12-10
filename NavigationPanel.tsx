@@ -30,12 +30,31 @@ function formatDuration(seconds: number): string {
     : `${minutes} min`;
 }
 
+function getDistanceMilestone(distance: number): number | null {
+  if (distance <= 50) return 50;
+  if (distance <= 200) return 200;
+  if (distance <= 500) return 500;
+  if (distance <= 1000) return 1000;
+  return null;
+}
+
 function createVoiceAnnouncement(instruction: string, distance: number | null): string {
-  if (distance === null || distance < 20) return instruction;
+  const ordinalWords: Record<number, string> = {
+    1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth',
+    6: 'sixth', 7: 'seventh', 8: 'eighth', 9: 'ninth', 10: 'tenth',
+  };
+  const spokenInstruction = instruction.replace(/\btake exit (\d+)\b/i, (_match, exitNumber: string) => {
+    const exit = Number(exitNumber);
+    return `take the ${ordinalWords[exit] ?? `${exit}th`} exit`;
+  });
+
+  if (distance === null) return spokenInstruction;
+  if (distance < 20) return `Now, ${spokenInstruction.charAt(0).toLowerCase()} ${spokenInstruction.slice(1)}`;
+
   const distanceText = distance >= 1000
     ? `${(distance / 1000).toFixed(1)} kilometres`
     : `${Math.round(distance / 10) * 10} metres`;
-  return `In ${distanceText}, ${instruction.charAt(0).toLowerCase()} ${instruction.slice(1)}`;
+  return `In ${distanceText}, ${spokenInstruction.charAt(0).toLowerCase()} ${spokenInstruction.slice(1)}`;
 }
 
 export default function NavigationPanel({
@@ -53,6 +72,8 @@ export default function NavigationPanel({
   const [voiceGuidanceEnabled, setVoiceGuidanceEnabled] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState('Voice guidance is off.');
   const lastSpokenKeyRef = useRef<string | null>(null);
+  const lastAnnouncedDistanceRef = useRef<number | null>(null);
+  const previousRouteKeyRef = useRef<string | null>(null);
   const activeInstruction = route?.instructions[
     Math.min(activeInstructionIndex, Math.max(route.instructions.length - 1, 0))
   ];
@@ -87,24 +108,59 @@ export default function NavigationPanel({
     if (isNavigating && activeInstruction) {
       const key = `${routeKey}:${activeInstruction.id}:${activeInstruction.instruction}`;
       lastSpokenKeyRef.current = key;
+      lastAnnouncedDistanceRef.current = distanceToNextInstructionMeters;
       speakInstruction(activeInstruction.instruction, distanceToNextInstructionMeters);
     }
   };
 
   useEffect(() => {
+    const previousRouteKey = previousRouteKeyRef.current;
+    previousRouteKeyRef.current = routeKey;
+    if (!previousRouteKey || previousRouteKey === routeKey || !isNavigating || !voiceGuidanceEnabled || !activeInstruction) return;
+
+    const key = `${routeKey}:${activeInstruction.id}:${activeInstruction.instruction}`;
+    lastSpokenKeyRef.current = key;
+    lastAnnouncedDistanceRef.current = distanceToNextInstructionMeters;
+    Speech.stop();
+    Speech.speak(`Your route has been recalculated. ${createVoiceAnnouncement(activeInstruction.instruction, distanceToNextInstructionMeters)}`, {
+      language: 'en-ZA',
+      rate: 0.95,
+      onError: () => setVoiceStatus('Voice guidance could not speak. Check your device speech settings.'),
+    });
+    setVoiceStatus('Voice guidance is on.');
+  }, [routeKey, isNavigating, voiceGuidanceEnabled, activeInstruction?.id, activeInstruction?.instruction, distanceToNextInstructionMeters]);
+
+  useEffect(() => {
     if (!isNavigating) {
       Speech.stop();
       lastSpokenKeyRef.current = null;
+      lastAnnouncedDistanceRef.current = null;
       return;
     }
 
     if (!voiceGuidanceEnabled || !activeInstruction) return;
 
     const key = `${routeKey}:${activeInstruction.id}:${activeInstruction.instruction}`;
-    if (lastSpokenKeyRef.current === key) return;
+    if (lastSpokenKeyRef.current !== key) {
+      lastSpokenKeyRef.current = key;
+      lastAnnouncedDistanceRef.current = distanceToNextInstructionMeters;
+      speakInstruction(activeInstruction.instruction, distanceToNextInstructionMeters);
+      return;
+    }
 
-    lastSpokenKeyRef.current = key;
-    speakInstruction(activeInstruction.instruction, distanceToNextInstructionMeters);
+    if (distanceToNextInstructionMeters === null) return;
+    const lastAnnouncedDistance = lastAnnouncedDistanceRef.current;
+    if (distanceToNextInstructionMeters < 20 && lastAnnouncedDistance !== null && lastAnnouncedDistance >= 20) {
+      lastAnnouncedDistanceRef.current = 0;
+      speakInstruction(activeInstruction.instruction, 0);
+      return;
+    }
+
+    const milestone = getDistanceMilestone(distanceToNextInstructionMeters);
+    if (milestone !== null && (lastAnnouncedDistance === null || milestone < lastAnnouncedDistance)) {
+      lastAnnouncedDistanceRef.current = milestone;
+      speakInstruction(activeInstruction.instruction, milestone);
+    }
   }, [
     isNavigating,
     voiceGuidanceEnabled,
