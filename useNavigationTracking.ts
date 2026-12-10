@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Location from 'expo-location';
-import { DrivingRouteResult } from './routingService';
-import { calculateRouteProgress, RouteProgress } from './routeProgress';
+import type { DrivingRouteResult } from './routingService';
+import { calculateRouteProgress } from './routeProgress';
+import type { RouteProgress } from './routeProgress';
 
 interface CurrentCoordinate {
   latitude: number;
