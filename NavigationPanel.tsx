@@ -39,6 +39,9 @@ export default function NavigationPanel({
   const remainingDuration = route && routeProgress
     ? route.durationSeconds * (routeProgress.distanceRemainingMeters / Math.max(route.distanceMeters, 1))
     : null;
+  const estimatedArrival = remainingDuration === null
+    ? null
+    : new Date(Date.now() + remainingDuration * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return (
     <View style={styles.container}>
@@ -70,12 +73,12 @@ export default function NavigationPanel({
               <Text style={styles.statValue}>{formatDistance(routeProgress.distanceRemainingMeters)}</Text>
             </View>
             <View style={styles.stat}>
-              <Text style={styles.statLabel}>Estimated time</Text>
+              <Text style={styles.statLabel}>Time left</Text>
               <Text style={styles.statValue}>{formatDuration(remainingDuration ?? 0)}</Text>
             </View>
             <View style={styles.stat}>
-              <Text style={styles.statLabel}>Route progress</Text>
-              <Text style={styles.statValue}>{Math.round(routeProgress.progressFraction * 100)}%</Text>
+              <Text style={styles.statLabel}>Approx. arrival</Text>
+              <Text style={styles.statValue}>{estimatedArrival}</Text>
             </View>
           </View>
           <View style={styles.progressTrack}>
