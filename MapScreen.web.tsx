@@ -157,21 +157,19 @@ export default function MapScreen() {
 
     if (!roadRoute || roadRoute.coordinates.length < 2) return;
 
-    const feature: GeoJSON.Feature<GeoJSON.LineString> = {
-      type: 'Feature',
-      properties: {},
-      geometry: {
-        type: 'LineString',
-        coordinates: roadRoute.coordinates.map((coordinate) => [
-          coordinate.longitude,
-          coordinate.latitude,
-        ]),
-      },
-    };
-
     map.addSource('driving-route-source', {
       type: 'geojson',
-      data: feature,
+      data: {
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: roadRoute.coordinates.map((coordinate) => [
+            coordinate.longitude,
+            coordinate.latitude,
+          ]),
+        },
+      },
     });
 
     map.addLayer({
