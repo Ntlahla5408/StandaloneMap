@@ -87,7 +87,7 @@ export default function NavigationPanel({
         </>
       )}
       {!route && <Text style={styles.detail}>Calculate a route with at least two stops before starting navigation.</Text>}
-      <Text style={styles.note}>Location is used only while navigation is active in the foreground. It stops when you stop navigation or leave the app.</Text>
+      <Text style={styles.note}>Location updates run only while navigation is active and the app is in the foreground. Select Stop navigation to end tracking.</Text>
     </View>
   );
 }
