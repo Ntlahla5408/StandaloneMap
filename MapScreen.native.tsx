@@ -54,6 +54,15 @@ export default function MapScreen() {
   const selectedMarker = stops.find((stop) => stop.id === selectedMarkerId);
 
   useEffect(() => {
+    if (navigation.isNavigating && navigation.currentLocation && mapRef.current) {
+      mapRef.current.animateToRegion(
+        { ...navigation.currentLocation, latitudeDelta: 0.012, longitudeDelta: 0.012 },
+        500,
+      );
+    }
+  }, [navigation.isNavigating, navigation.currentLocation]);
+
+  useEffect(() => {
     if (!mapReady || !roadRoute || !mapRef.current) return;
     mapRef.current.fitToCoordinates(roadRoute.coordinates, {
       edgePadding: { top: 56, right: 48, bottom: 56, left: 48 },
