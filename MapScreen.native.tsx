@@ -140,12 +140,19 @@ export default function MapScreen() {
               />
             </>
           )}
-          {MAP_MARKERS.map((marker) => (
+          {MAP_MARKERS.map((marker, index) => (
             <Marker
               key={marker.id}
               coordinate={marker.coordinate}
               title={marker.title}
               description={marker.description}
+              pinColor={
+                index === 0
+                  ? '#16a34a'
+                  : index === MAP_MARKERS.length - 1
+                    ? '#dc2626'
+                    : '#176b87'
+              }
               onPress={() => setSelectedMarkerId(marker.id)}
             />
           ))}
