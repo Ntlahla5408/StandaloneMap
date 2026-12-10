@@ -110,13 +110,22 @@ export default function MapScreen() {
           onMapReady={() => console.log('StandaloneMap: native map is ready')}
         >
           {roadRoute && (
-            <Polyline
-              coordinates={roadRoute.coordinates}
-              strokeColor="#176b87"
-              strokeWidth={5}
-              lineCap="round"
-              lineJoin="round"
-            />
+            <>
+              <Polyline
+                coordinates={roadRoute.coordinates}
+                strokeColor="#ffffff"
+                strokeWidth={10}
+                lineCap="round"
+                lineJoin="round"
+              />
+              <Polyline
+                coordinates={roadRoute.coordinates}
+                strokeColor="#0878f9"
+                strokeWidth={6}
+                lineCap="round"
+                lineJoin="round"
+              />
+            </>
           )}
           {MAP_MARKERS.map((marker) => (
             <Marker
