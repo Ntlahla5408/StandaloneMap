@@ -212,6 +212,13 @@ export default function MapScreen() {
       return;
     }
 
+    map.flyTo({
+      center: [navigation.currentLocation.longitude, navigation.currentLocation.latitude],
+      zoom: Math.max(map.getZoom(), 15),
+      duration: 500,
+      essential: true,
+    });
+
     if (!currentLocationMarkerRef.current) {
       const markerElement = document.createElement('div');
       markerElement.setAttribute('aria-label', 'Your current location');
