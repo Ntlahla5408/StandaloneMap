@@ -14,7 +14,7 @@ export const MAP_ROUTES: MapRouteData[] = [
   {
     id: 'sample-gqeberha-route',
     title: 'Sample Gqeberha Route',
-    description: 'A straight-line demonstration connecting the three test locations.',
+    description: 'A driving route connecting the three test locations in order.',
     coordinates: [
       MAP_MARKERS[0].coordinate,
       MAP_MARKERS[1].coordinate,
