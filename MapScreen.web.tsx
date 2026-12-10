@@ -34,10 +34,12 @@ export default function MapScreen() {
   const markerRefs = useRef<Map<string, maplibregl.Marker>>(new Map());
   const routeBoundsRef = useRef<maplibregl.LngLatBounds | null>(null);
   const currentLocationMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const routeOriginMarkerRef = useRef<maplibregl.Marker | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
   const {
     stops,
+    routeOrigin,
     roadRoute,
     routeStatus,
     isRouting,
@@ -108,6 +110,8 @@ export default function MapScreen() {
       markerRefs.current.forEach((marker) => marker.remove());
       markerRefs.current.clear();
       currentLocationMarkerRef.current?.remove();
+      routeOriginMarkerRef.current?.remove();
+      routeOriginMarkerRef.current = null;
       currentLocationMarkerRef.current = null;
       map.remove();
       mapRef.current = null;
@@ -139,12 +143,7 @@ export default function MapScreen() {
         );
       });
 
-      const markerColor =
-        index === 0
-          ? '#16a34a'
-          : index === stops.length - 1
-            ? '#dc2626'
-            : '#176b87';
+      const markerColor = index === 0 ? '#dc2626' : '#176b87';
 
       const mapMarker = new maplibregl.Marker({ color: markerColor })
         .setLngLat([stop.coordinate.longitude, stop.coordinate.latitude])
@@ -153,6 +152,19 @@ export default function MapScreen() {
       markerRefs.current.set(stop.id, mapMarker);
     });
   }, [stops, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    routeOriginMarkerRef.current?.remove();
+    routeOriginMarkerRef.current = null;
+    if (routeOrigin && !navigation.isNavigating) {
+      routeOriginMarkerRef.current = new maplibregl.Marker({ color: '#16a34a' })
+        .setLngLat([routeOrigin.longitude, routeOrigin.latitude])
+        .setPopup(new maplibregl.Popup({ offset: 25 }).setText('Your current location · route start'))
+        .addTo(map);
+    }
+  }, [routeOrigin, navigation.isNavigating, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -275,11 +287,11 @@ export default function MapScreen() {
         <View style={styles.legend}>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, styles.startDot]} />
-            <Text style={styles.legendText}>Start</Text>
+            <Text style={styles.legendText}>Your location</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, styles.waypointDot]} />
-            <Text style={styles.legendText}>Stop</Text>
+            <Text style={styles.legendText}>Waypoint</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, styles.destinationDot]} />
@@ -334,7 +346,7 @@ export default function MapScreen() {
         <Text style={styles.attribution}>Place search: Photon · © OpenStreetMap contributors · Routing: OSRM.</Text>
 
         <View style={styles.stopsHeading}>
-          <Text style={styles.sectionTitle}>Your route ({stops.length} stops)</Text>
+          <Text style={styles.sectionTitle}>Your destinations ({stops.length})</Text>
           <Text style={styles.stopsHint}>Added in travel order</Text>
         </View>
         {stops.map((stop, index) => (
