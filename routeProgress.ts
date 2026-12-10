@@ -96,3 +96,54 @@ export function calculateRouteProgress(
     distanceFromRouteMeters: bestDistance,
   };
 }
+
+/**
+ * Finds the distance from the route start to the closest point on the route
+ * to the supplied coordinate. This lets navigation estimate distance to a
+ * manoeuvre using the same route geometry as overall progress.
+ */
+export function calculateDistanceAlongRoute(
+  target: RouteCoordinate,
+  routeCoordinates: RouteCoordinate[],
+): number {
+  if (routeCoordinates.length < 2) return 0;
+
+  const segmentLengths: number[] = [];
+  const cumulativeDistances: number[] = [0];
+  for (let index = 0; index < routeCoordinates.length - 1; index += 1) {
+    const segmentLength = distanceBetween(routeCoordinates[index], routeCoordinates[index + 1]);
+    segmentLengths.push(segmentLength);
+    cumulativeDistances.push(cumulativeDistances[index] + segmentLength);
+  }
+
+  const referenceLatitude = toRadians(target.latitude);
+  const longitudeScale = Math.cos(referenceLatitude);
+  const project = (coordinate: RouteCoordinate) => ({
+    x: toRadians(coordinate.longitude - target.longitude) * longitudeScale * EARTH_RADIUS_METERS,
+    y: toRadians(coordinate.latitude - target.latitude) * EARTH_RADIUS_METERS,
+  });
+
+  let bestDistance = Number.POSITIVE_INFINITY;
+  let bestDistanceAlongRoute = 0;
+
+  for (let index = 0; index < routeCoordinates.length - 1; index += 1) {
+    const start = project(routeCoordinates[index]);
+    const end = project(routeCoordinates[index + 1]);
+    const segmentX = end.x - start.x;
+    const segmentY = end.y - start.y;
+    const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+    const projection = segmentLengthSquared === 0
+      ? 0
+      : Math.max(0, Math.min(1, -(start.x * segmentX + start.y * segmentY) / segmentLengthSquared));
+    const projectedX = start.x + projection * segmentX;
+    const projectedY = start.y + projection * segmentY;
+    const distance = Math.hypot(projectedX, projectedY);
+
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestDistanceAlongRoute = cumulativeDistances[index] + segmentLengths[index] * projection;
+    }
+  }
+
+  return bestDistanceAlongRoute;
+}
