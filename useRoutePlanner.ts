@@ -14,6 +14,7 @@ export function useRoutePlanner() {
   const [searchStatus, setSearchStatus] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const searchControllerRef = useRef<AbortController | null>(null);
+  const lastSearchStartedAtRef = useRef(0);
 
   useEffect(() => {
     if (stops.length < 2) {
@@ -34,24 +35,29 @@ export function useRoutePlanner() {
     setIsRouting(true);
     setRouteStatus('Calculating road route…');
 
-    getDrivingRoute(route, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setRoadRoute(result);
-        setRouteStatus('Route calculated');
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        const message = error instanceof Error ? error.message : 'Unknown routing error';
-        setRoadRoute(null);
-        setRouteStatus(`Route unavailable · ${message}`);
-        console.error('StandaloneMap: routing error', error);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsRouting(false);
-      });
+    const debounce = setTimeout(() => {
+      getDrivingRoute(route, controller.signal)
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          setRoadRoute(result);
+          setRouteStatus('Route calculated');
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          const message = error instanceof Error ? error.message : 'Unknown routing error';
+          setRoadRoute(null);
+          setRouteStatus(`Route unavailable · ${message}`);
+          console.error('StandaloneMap: routing error', error);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setIsRouting(false);
+        });
+    }, 1000);
 
-    return () => controller.abort();
+    return () => {
+      clearTimeout(debounce);
+      controller.abort();
+    };
   }, [stops]);
 
   useEffect(() => () => searchControllerRef.current?.abort(), []);
@@ -65,6 +71,16 @@ export function useRoutePlanner() {
     setSearchStatus('Searching OpenStreetMap…');
 
     try {
+      const waitMilliseconds = Math.max(
+        0,
+        1100 - (Date.now() - lastSearchStartedAtRef.current),
+      );
+      if (waitMilliseconds > 0) {
+        await new Promise((resolve) => setTimeout(resolve, waitMilliseconds));
+      }
+      if (controller.signal.aborted) return;
+      lastSearchStartedAtRef.current = Date.now();
+
       const results = await searchLocations(searchQuery, controller.signal);
       if (controller.signal.aborted) return;
       setSearchResults(results);
