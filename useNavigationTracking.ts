@@ -14,6 +14,7 @@ export function useNavigationTracking(
   onReroute: (currentLocation: CurrentCoordinate) => Promise<void>,
 ) {
   const [isNavigating, setIsNavigating] = useState(false);
+  const [hasArrived, setHasArrived] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<CurrentCoordinate | null>(null);
   const [locationStatus, setLocationStatus] = useState('Navigation is stopped.');
   const [routeProgress, setRouteProgress] = useState<RouteProgress | null>(null);
@@ -23,6 +24,8 @@ export function useNavigationTracking(
   const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
   const startingRef = useRef(false);
   const offRouteCountRef = useRef(0);
+  const arrivalCountRef = useRef(0);
+  const lastArrivalCheckLocationRef = useRef<CurrentCoordinate | null>(null);
   const reroutingRef = useRef(false);
   const rerouteCallbackRef = useRef(onReroute);
   rerouteCallbackRef.current = onReroute;
@@ -32,17 +35,23 @@ export function useNavigationTracking(
     subscriptionRef.current = null;
     startingRef.current = false;
     setIsNavigating(false);
+    setHasArrived(false);
     setLocationStatus('Navigation is stopped.');
     setRouteProgress(null);
     setActiveInstructionIndex(0);
     setDistanceToNextInstructionMeters(null);
     offRouteCountRef.current = 0;
+    arrivalCountRef.current = 0;
+    lastArrivalCheckLocationRef.current = null;
     reroutingRef.current = false;
   };
 
   const startNavigation = async () => {
     if (!route || startingRef.current || isNavigating) return;
     startingRef.current = true;
+    setHasArrived(false);
+    arrivalCountRef.current = 0;
+    lastArrivalCheckLocationRef.current = null;
     setLocationStatus('Requesting location permission…');
 
     try {
@@ -99,7 +108,9 @@ export function useNavigationTracking(
     setActiveInstructionIndex(0);
     setDistanceToNextInstructionMeters(null);
     offRouteCountRef.current = 0;
-    reroutingRef.current = false;
+    arrivalCountRef.current = 0;
+    lastArrivalCheckLocationRef.current = null;
+    setHasArrived(false);
   }, [route]);
 
   useEffect(() => {
@@ -108,6 +119,51 @@ export function useNavigationTracking(
     const progress = calculateRouteProgress(currentLocation, route.coordinates);
     if (!progress) return;
     setRouteProgress(progress);
+
+    // Confirm arrival with two distinct GPS updates near the final route point.
+    const destination = route.coordinates[route.coordinates.length - 1];
+    const latitudeDifference = ((currentLocation.latitude - destination.latitude) * Math.PI) / 180;
+    const longitudeDifference = ((currentLocation.longitude - destination.longitude) * Math.PI) / 180;
+    const currentLatitude = (currentLocation.latitude * Math.PI) / 180;
+    const destinationLatitude = (destination.latitude * Math.PI) / 180;
+    const haversine =
+      Math.sin(latitudeDifference / 2) ** 2 +
+      Math.cos(currentLatitude) * Math.cos(destinationLatitude) *
+      Math.sin(longitudeDifference / 2) ** 2;
+    const distanceToDestinationMeters = 6371000 * 2 * Math.atan2(
+      Math.sqrt(haversine),
+      Math.sqrt(1 - haversine),
+    );
+    if (lastArrivalCheckLocationRef.current !== currentLocation) {
+      lastArrivalCheckLocationRef.current = currentLocation;
+      const acceptableAccuracy = locationAccuracy === null || locationAccuracy <= 50;
+      if (
+        acceptableAccuracy &&
+        progress.distanceRemainingMeters <= 35 &&
+        distanceToDestinationMeters <= 35
+      ) {
+        arrivalCountRef.current += 1;
+      } else {
+        arrivalCountRef.current = 0;
+      }
+    }
+
+    if (arrivalCountRef.current >= 2) {
+      subscriptionRef.current?.remove();
+      subscriptionRef.current = null;
+      setIsNavigating(false);
+      setHasArrived(true);
+      setLocationStatus('You have arrived at your destination.');
+      setRouteProgress({
+        ...progress,
+        distanceRemainingMeters: 0,
+        progressFraction: 1,
+      });
+      setDistanceToNextInstructionMeters(0);
+      offRouteCountRef.current = 0;
+      reroutingRef.current = false;
+      return;
+    }
 
     if (progress.distanceFromRouteMeters > 80) {
       offRouteCountRef.current += 1;
@@ -160,6 +216,7 @@ export function useNavigationTracking(
 
   return {
     isNavigating,
+    hasArrived,
     currentLocation,
     locationStatus,
     locationAccuracy,
