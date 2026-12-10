@@ -8,14 +8,46 @@ export interface LocationSearchResult {
   };
 }
 
-interface NominatimSearchItem {
-  place_id: number;
-  osm_type: string;
-  osm_id: number;
-  display_name: string;
-  lat: string;
-  lon: string;
-  name?: string;
+interface PhotonFeature {
+  properties: {
+    osm_type?: string;
+    osm_id?: number;
+    name?: string;
+    housenumber?: string;
+    street?: string;
+    postcode?: string;
+    district?: string;
+    city?: string;
+    county?: string;
+    state?: string;
+    country?: string;
+  };
+  geometry: {
+    coordinates: [number, number];
+  };
+}
+
+interface PhotonSearchResponse {
+  features: PhotonFeature[];
+}
+
+const searchCache = new Map<string, LocationSearchResult[]>();
+
+function formatPlaceName(properties: PhotonFeature['properties']): string {
+  const streetAddress = [properties.housenumber, properties.street]
+    .filter(Boolean)
+    .join(' ');
+  const parts = [
+    properties.name,
+    streetAddress,
+    properties.district,
+    properties.city,
+    properties.county,
+    properties.state,
+    properties.country,
+  ].filter((part): part is string => Boolean(part));
+
+  return [...new Set(parts)].join(', ');
 }
 
 export async function searchLocations(
@@ -27,21 +59,21 @@ export async function searchLocations(
     throw new Error('Enter at least 3 characters to search.');
   }
 
+  const cacheKey = trimmedQuery.toLocaleLowerCase();
+  const cachedResults = searchCache.get(cacheKey);
+  if (cachedResults) return cachedResults;
+
   const parameters = new URLSearchParams({
-    format: 'jsonv2',
-    limit: '6',
     q: trimmedQuery,
-    addressdetails: '1',
+    limit: '6',
+    lang: 'en',
   });
 
   const response = await fetch(
-    `https://nominatim.openstreetmap.org/search?${parameters.toString()}`,
+    `https://photon.komoot.io/api/?${parameters.toString()}`,
     {
       signal,
-      headers: {
-        Accept: 'application/json',
-        'Accept-Language': 'en',
-      },
+      headers: { Accept: 'application/json' },
     },
   );
 
@@ -49,18 +81,26 @@ export async function searchLocations(
     throw new Error(`Location search returned HTTP ${response.status}.`);
   }
 
-  const results = (await response.json()) as NominatimSearchItem[];
+  const data = (await response.json()) as PhotonSearchResponse;
+  const results = data.features.map((feature, index) => {
+    const [longitude, latitude] = feature.geometry.coordinates;
+    const title = feature.properties.name || formatPlaceName(feature.properties) || 'Unnamed place';
+    const displayName = formatPlaceName(feature.properties) || title;
+    const id = feature.properties.osm_type && feature.properties.osm_id
+      ? `${feature.properties.osm_type}-${feature.properties.osm_id}`
+      : `${title}-${latitude}-${longitude}-${index}`;
 
-  return results.map((item) => ({
-    id: `${item.osm_type}-${item.osm_id || item.place_id}`,
-    title: item.name?.trim() || item.display_name.split(',')[0],
-    displayName: item.display_name,
-    coordinate: {
-      latitude: Number(item.lat),
-      longitude: Number(item.lon),
-    },
-  })).filter((item) =>
-    Number.isFinite(item.coordinate.latitude) &&
-    Number.isFinite(item.coordinate.longitude),
+    return {
+      id,
+      title,
+      displayName,
+      coordinate: { latitude, longitude },
+    };
+  }).filter((result) =>
+    Number.isFinite(result.coordinate.latitude) &&
+    Number.isFinite(result.coordinate.longitude),
   );
+
+  searchCache.set(cacheKey, results);
+  return results;
 }
