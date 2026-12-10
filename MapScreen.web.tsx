@@ -393,6 +393,7 @@ export default function MapScreen() {
         <NavigationPanel
           route={roadRoute}
           isNavigating={navigation.isNavigating}
+          hasArrived={navigation.hasArrived}
           locationStatus={navigation.locationStatus}
           currentLocation={navigation.currentLocation}
           locationAccuracy={navigation.locationAccuracy}
