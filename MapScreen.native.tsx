@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { INITIAL_MAP_REGION } from './mapConfig';
 import { MapMarkerData } from './mapMarkers';
+import RouteDirections from './RouteDirections';
+import { RouteInstruction } from './routingService';
 import { useRoutePlanner } from './useRoutePlanner';
 
 const initialRegion: Region = INITIAL_MAP_REGION;
@@ -75,6 +77,18 @@ export default function MapScreen() {
       edgePadding: { top: 56, right: 48, bottom: 56, left: 48 },
       animated: true,
     });
+  };
+
+  const focusInstruction = (instruction: RouteInstruction) => {
+    setSelectedMarkerId(null);
+    mapRef.current?.animateToRegion(
+      {
+        ...instruction.coordinate,
+        latitudeDelta: 0.008,
+        longitudeDelta: 0.008,
+      },
+      600,
+    );
   };
 
   const selectSearchResult = (result: (typeof searchResults)[number]) => {
@@ -200,6 +214,11 @@ export default function MapScreen() {
         >
           <Text style={styles.fullRouteButtonText}>Show full route</Text>
         </Pressable>
+        <RouteDirections
+          instructions={roadRoute?.instructions || []}
+          onSelectInstruction={focusInstruction}
+        />
+
       </ScrollView>
 
       <View style={styles.mapContainer}>
