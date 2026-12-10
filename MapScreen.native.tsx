@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import MapView, { Marker, Region } from 'react-native-maps';
+import MapView, { Marker, Polyline, Region } from 'react-native-maps';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { INITIAL_MAP_REGION } from './mapConfig';
 import { MAP_MARKERS, MapMarkerData } from './mapMarkers';
+import { MAP_ROUTES } from './mapRoutes';
 
 const initialRegion: Region = INITIAL_MAP_REGION;
 
@@ -33,7 +34,10 @@ export default function MapScreen() {
         <Text style={styles.status}>
           {selectedMarker
             ? `${selectedMarker.title} selected`
-            : `Native map · ${MAP_MARKERS.length} shared marker(s)`}
+            : `Native map · ${MAP_MARKERS.length} shared marker(s) · ${MAP_ROUTES.length} sample route(s)`}
+        </Text>
+        <Text style={styles.routeLabel}>
+          {MAP_ROUTES[0].title} · straight-line demonstration
         </Text>
         <ScrollView
           horizontal
@@ -71,6 +75,16 @@ export default function MapScreen() {
           showsScale
           onMapReady={() => console.log('StandaloneMap: native map is ready')}
         >
+          {MAP_ROUTES.map((route) => (
+            <Polyline
+              key={route.id}
+              coordinates={route.coordinates}
+              strokeColor="#176b87"
+              strokeWidth={5}
+              lineCap="round"
+              lineJoin="round"
+            />
+          ))}
           {MAP_MARKERS.map((marker) => (
             <Marker
               key={marker.id}
@@ -106,6 +120,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 14,
     color: '#52616b',
+  },
+  routeLabel: {
+    marginTop: 5,
+    fontSize: 12,
+    color: '#176b87',
   },
   markerList: {
     paddingTop: 12,
