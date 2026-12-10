@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Location from 'expo-location';
-import type { DrivingRouteResult } from './routingService';
-import { calculateRouteProgress } from './routeProgress';
+import type { DrivingRouteResult, RouteInstruction } from './routingService';
+import { calculateDistanceAlongRoute, calculateRouteProgress } from './routeProgress';
 import type { RouteProgress } from './routeProgress';
 
 interface CurrentCoordinate {
@@ -15,6 +15,8 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
   const [locationStatus, setLocationStatus] = useState('Navigation is stopped.');
   const [routeProgress, setRouteProgress] = useState<RouteProgress | null>(null);
   const [locationAccuracy, setLocationAccuracy] = useState<number | null>(null);
+  const [activeInstructionIndex, setActiveInstructionIndex] = useState(0);
+  const [distanceToNextInstructionMeters, setDistanceToNextInstructionMeters] = useState<number | null>(null);
   const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
   const startingRef = useRef(false);
 
@@ -25,6 +27,8 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
     setIsNavigating(false);
     setLocationStatus('Navigation is stopped.');
     setRouteProgress(null);
+    setActiveInstructionIndex(0);
+    setDistanceToNextInstructionMeters(null);
   };
 
   const startNavigation = async () => {
@@ -50,6 +54,7 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
       setCurrentLocation(initialCoordinate);
       setLocationAccuracy(initialPosition.coords.accuracy ?? null);
       setRouteProgress(calculateRouteProgress(initialCoordinate, route.coordinates));
+      setActiveInstructionIndex(0);
 
       const subscription = await Location.watchPositionAsync(
         {
@@ -83,7 +88,29 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
 
   useEffect(() => {
     if (!isNavigating || !currentLocation || !route) return;
-    setRouteProgress(calculateRouteProgress(currentLocation, route.coordinates));
+
+    const progress = calculateRouteProgress(currentLocation, route.coordinates);
+    if (!progress) return;
+    setRouteProgress(progress);
+
+    const instructionDistances = route.instructions.map((instruction) =>
+      calculateDistanceAlongRoute(instruction.coordinate, route.coordinates),
+    );
+    const passedInstructionIndex = instructionDistances.reduce((latestPassed, distance, index) => {
+      return distance <= progress.distanceTravelledMeters + 20 ? index : latestPassed;
+    }, -1);
+    const nextIndex = Math.min(
+      route.instructions.length - 1,
+      Math.max(0, passedInstructionIndex + 1),
+    );
+
+    setActiveInstructionIndex((currentIndex) => Math.max(currentIndex, nextIndex));
+    const selectedInstructionDistance = instructionDistances[nextIndex];
+    setDistanceToNextInstructionMeters(
+      selectedInstructionDistance === undefined
+        ? null
+        : Math.max(0, selectedInstructionDistance - progress.distanceTravelledMeters),
+    );
   }, [route, currentLocation, isNavigating]);
 
   useEffect(() => {
@@ -100,6 +127,8 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
     locationStatus,
     locationAccuracy,
     routeProgress,
+    activeInstructionIndex,
+    distanceToNextInstructionMeters,
     startNavigation,
     stopNavigation,
   };
