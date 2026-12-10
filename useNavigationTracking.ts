@@ -85,6 +85,10 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
     setRouteProgress(calculateRouteProgress(currentLocation, route.coordinates));
   }, [route, currentLocation, isNavigating]);
 
+  useEffect(() => {
+    if (!route && isNavigating) stopNavigation();
+  }, [route, isNavigating]);
+
   useEffect(() => () => {
     subscriptionRef.current?.remove();
   }, []);
