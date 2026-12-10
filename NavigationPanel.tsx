@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Speech from 'expo-speech';
 import type { DrivingRouteResult } from './routingService';
 import type { RouteProgress } from './routeProgress';
 
@@ -9,6 +11,8 @@ interface NavigationPanelProps {
   currentLocation: { latitude: number; longitude: number } | null;
   locationAccuracy: number | null;
   routeProgress: RouteProgress | null;
+  activeInstructionIndex: number;
+  distanceToNextInstructionMeters: number | null;
   onStart: () => void;
   onStop: () => void;
 }
@@ -26,6 +30,14 @@ function formatDuration(seconds: number): string {
     : `${minutes} min`;
 }
 
+function createVoiceAnnouncement(instruction: string, distance: number | null): string {
+  if (distance === null || distance < 20) return instruction;
+  const distanceText = distance >= 1000
+    ? `${(distance / 1000).toFixed(1)} kilometres`
+    : `${Math.round(distance / 10) * 10} metres`;
+  return `In ${distanceText}, ${instruction.charAt(0).toLowerCase()} ${instruction.slice(1)}`;
+}
+
 export default function NavigationPanel({
   route,
   isNavigating,
@@ -33,9 +45,75 @@ export default function NavigationPanel({
   currentLocation,
   locationAccuracy,
   routeProgress,
+  activeInstructionIndex,
+  distanceToNextInstructionMeters,
   onStart,
   onStop,
 }: NavigationPanelProps) {
+  const [voiceGuidanceEnabled, setVoiceGuidanceEnabled] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState('Voice guidance is off.');
+  const lastSpokenKeyRef = useRef<string | null>(null);
+  const activeInstruction = route?.instructions[
+    Math.min(activeInstructionIndex, Math.max(route.instructions.length - 1, 0))
+  ];
+  const routeKey = route
+    ? `${route.coordinates[0]?.latitude},${route.coordinates[0]?.longitude}:${route.coordinates.length}:${route.instructions.length}`
+    : 'no-route';
+
+  const speakInstruction = (instruction: string, distance: number | null) => {
+    const announcement = createVoiceAnnouncement(instruction, distance);
+    try {
+      Speech.stop();
+      Speech.speak(announcement, {
+        language: 'en-ZA',
+        rate: 0.95,
+        onError: () => setVoiceStatus('Voice guidance could not speak. Check your device speech settings.'),
+      });
+      setVoiceStatus('Voice guidance is on.');
+    } catch {
+      setVoiceStatus('Voice guidance is unavailable on this device or browser.');
+    }
+  };
+
+  const toggleVoiceGuidance = () => {
+    if (voiceGuidanceEnabled) {
+      Speech.stop();
+      setVoiceGuidanceEnabled(false);
+      setVoiceStatus('Voice guidance is off.');
+      return;
+    }
+
+    setVoiceGuidanceEnabled(true);
+    if (isNavigating && activeInstruction) {
+      const key = `${routeKey}:${activeInstruction.id}:${activeInstruction.instruction}`;
+      lastSpokenKeyRef.current = key;
+      speakInstruction(activeInstruction.instruction, distanceToNextInstructionMeters);
+    }
+  };
+
+  useEffect(() => {
+    if (!isNavigating) {
+      Speech.stop();
+      lastSpokenKeyRef.current = null;
+      return;
+    }
+
+    if (!voiceGuidanceEnabled || !activeInstruction) return;
+
+    const key = `${routeKey}:${activeInstruction.id}:${activeInstruction.instruction}`;
+    if (lastSpokenKeyRef.current === key) return;
+
+    lastSpokenKeyRef.current = key;
+    speakInstruction(activeInstruction.instruction, distanceToNextInstructionMeters);
+  }, [
+    isNavigating,
+    voiceGuidanceEnabled,
+    routeKey,
+    activeInstruction?.id,
+    activeInstruction?.instruction,
+    distanceToNextInstructionMeters,
+  ]);
+
   const remainingDuration = route && routeProgress
     ? route.durationSeconds * (routeProgress.distanceRemainingMeters / Math.max(route.distanceMeters, 1))
     : null;
@@ -57,6 +135,21 @@ export default function NavigationPanel({
           {isNavigating ? 'Stop navigation' : 'Start navigation'}
         </Text>
       </Pressable>
+      {isNavigating && route?.instructions.length ? (
+        <View style={styles.voiceContainer}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={voiceGuidanceEnabled ? 'Turn off voice guidance' : 'Turn on voice guidance'}
+            onPress={toggleVoiceGuidance}
+            style={[styles.voiceButton, voiceGuidanceEnabled && styles.voiceButtonEnabled]}
+          >
+            <Text style={styles.voiceButtonText}>
+              {voiceGuidanceEnabled ? 'Mute voice guidance' : 'Enable voice guidance'}
+            </Text>
+          </Pressable>
+          <Text style={styles.voiceStatus}>{voiceStatus}</Text>
+        </View>
+      ) : null}
       {isNavigating && currentLocation && (
         <>
           <Text style={styles.detail}>Current position: {currentLocation.latitude.toFixed(5)}, {currentLocation.longitude.toFixed(5)}</Text>
@@ -90,7 +183,7 @@ export default function NavigationPanel({
         </>
       )}
       {!route && <Text style={styles.detail}>Add at least one destination to calculate a route from your current location.</Text>}
-      <Text style={styles.note}>Location updates run only while navigation is active and the app is in the foreground. Select Stop navigation to end tracking.</Text>
+      <Text style={styles.note}>Location updates run only while navigation is active and the app is in the foreground. Voice guidance is optional and off by default.</Text>
     </View>
   );
 }
@@ -102,6 +195,11 @@ const styles = StyleSheet.create({
   button: { alignSelf: 'flex-start', marginTop: 9, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: '#176b87' },
   buttonText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
   disabledButton: { opacity: 0.45 },
+  voiceContainer: { marginTop: 9, padding: 9, borderRadius: 9, backgroundColor: '#eef5f7' },
+  voiceButton: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, backgroundColor: '#52616b' },
+  voiceButtonEnabled: { backgroundColor: '#176b87' },
+  voiceButtonText: { color: '#ffffff', fontSize: 11, fontWeight: '700' },
+  voiceStatus: { marginTop: 5, fontSize: 10, color: '#52616b' },
   detail: { marginTop: 7, fontSize: 10, color: '#52616b' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 12 },
   stat: { minWidth: 82, flexGrow: 1 },
