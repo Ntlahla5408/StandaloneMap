@@ -229,6 +229,9 @@ export default function MapScreen() {
         <RouteDirections
           instructions={roadRoute?.instructions || []}
           onSelectInstruction={focusInstruction}
+          activeInstructionIndex={navigation.activeInstructionIndex}
+          distanceToNextInstructionMeters={navigation.distanceToNextInstructionMeters}
+          isNavigating={navigation.isNavigating}
         />
         <NavigationPanel
           route={roadRoute}
