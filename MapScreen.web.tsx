@@ -4,6 +4,7 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM } from './mapConfig';
 import { MAP_MARKERS, MapMarkerData } from './mapMarkers';
+import { MAP_ROUTES } from './mapRoutes';
 
 const initialCenter: [number, number] = [
   INITIAL_MAP_CENTER.longitude,
@@ -57,6 +58,43 @@ export default function MapScreen() {
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     map.once('load', () => {
+      MAP_ROUTES.forEach((route) => {
+        const sourceId = `route-source-${route.id}`;
+        const layerId = `route-line-${route.id}`;
+
+        map.addSource(sourceId, {
+          type: 'geojson',
+          data: {
+            type: 'Feature',
+            properties: {
+              routeId: route.id,
+              title: route.title,
+            },
+            geometry: {
+              type: 'LineString',
+              coordinates: route.coordinates.map((coordinate) => [
+                coordinate.longitude,
+                coordinate.latitude,
+              ]),
+            },
+          },
+        });
+
+        map.addLayer({
+          id: layerId,
+          type: 'line',
+          source: sourceId,
+          layout: {
+            'line-join': 'round',
+            'line-cap': 'round',
+          },
+          paint: {
+            'line-color': '#176b87',
+            'line-width': 5,
+          },
+        });
+      });
+
       setMapReady(true);
     });
 
@@ -110,8 +148,11 @@ export default function MapScreen() {
             {selectedMarker
               ? `${selectedMarker.title} selected`
               : mapReady
-                ? `Map ready · ${MAP_MARKERS.length} shared marker(s)`
+                ? `Map ready · ${MAP_MARKERS.length} shared marker(s) · ${MAP_ROUTES.length} sample route(s)`
                 : 'Loading map…'}
+          </Text>
+          <Text style={styles.routeLabel}>
+            {MAP_ROUTES[0].title} · straight-line demonstration
           </Text>
         </View>
         <ScrollView
@@ -169,6 +210,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
     fontSize: 13,
     color: '#52616b',
+  },
+  routeLabel: {
+    marginTop: 5,
+    fontSize: 12,
+    color: '#176b87',
   },
   markerList: {
     paddingTop: 12,
