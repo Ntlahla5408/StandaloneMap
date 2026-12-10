@@ -11,7 +11,7 @@ import {
 import { INITIAL_MAP_REGION } from './mapConfig';
 import { MapMarkerData } from './mapMarkers';
 import RouteDirections from './RouteDirections';
-import { RouteInstruction } from './routingService';
+import type { RouteInstruction } from './routingService';
 import { useRoutePlanner } from './useRoutePlanner';
 
 const initialRegion: Region = INITIAL_MAP_REGION;
