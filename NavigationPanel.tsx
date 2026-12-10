@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { DrivingRouteResult } from './routingService';
-import { RouteProgress } from './routeProgress';
+import type { DrivingRouteResult } from './routingService';
+import type { RouteProgress } from './routeProgress';
 
 interface NavigationPanelProps {
   route: DrivingRouteResult | null;
