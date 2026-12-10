@@ -83,6 +83,24 @@ export default function MapScreen() {
         <Text style={styles.routeLabel}>
           {MAP_ROUTES[0].title} · real road route (driving)
         </Text>
+        <View style={styles.legend}>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, styles.startDot]} />
+            <Text style={styles.legendText}>Start</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, styles.waypointDot]} />
+            <Text style={styles.legendText}>Intermediate stop</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, styles.destinationDot]} />
+            <Text style={styles.legendText}>Destination</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={styles.routeSwatch} />
+            <Text style={styles.legendText}>Driving route</Text>
+          </View>
+        </View>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -187,6 +205,44 @@ const styles = StyleSheet.create({
     marginTop: 5,
     fontSize: 12,
     color: '#176b87',
+  },
+
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 14,
+    rowGap: 7,
+    marginTop: 9,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  legendDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+  startDot: {
+    backgroundColor: '#16a34a',
+  },
+  waypointDot: {
+    backgroundColor: '#176b87',
+  },
+  destinationDot: {
+    backgroundColor: '#dc2626',
+  },
+  routeSwatch: {
+    width: 18,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#0878f9',
+  },
+  legendText: {
+    fontSize: 11,
+    color: '#52616b',
   },
   markerList: {
     paddingTop: 12,
