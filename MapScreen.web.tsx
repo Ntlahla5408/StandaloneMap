@@ -90,7 +90,6 @@ export default function MapScreen() {
       style: 'https://tiles.openfreemap.org/styles/liberty',
       center: initialCenter,
       zoom: INITIAL_MAP_ZOOM,
-      attributionControl: true,
     });
 
     mapRef.current = map;
