@@ -163,7 +163,14 @@ export default function MapScreen() {
         );
       });
 
-      const mapMarker = new maplibregl.Marker({ color: '#176b87' })
+      const markerColor =
+        marker.id === MAP_MARKERS[0].id
+          ? '#16a34a'
+          : marker.id === MAP_MARKERS[MAP_MARKERS.length - 1].id
+            ? '#dc2626'
+            : '#176b87';
+
+      const mapMarker = new maplibregl.Marker({ color: markerColor })
         .setLngLat([marker.coordinate.longitude, marker.coordinate.latitude])
         .setPopup(popup)
         .addTo(map);
