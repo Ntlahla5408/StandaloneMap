@@ -152,9 +152,11 @@ export default function NavigationPanel({
 
   useEffect(() => {
     if (!isNavigating) {
-      Speech.stop();
-      lastSpokenKeyRef.current = null;
-      lastAnnouncedDistanceRef.current = null;
+      if (!hasArrived) {
+        Speech.stop();
+        lastSpokenKeyRef.current = null;
+        lastAnnouncedDistanceRef.current = null;
+      }
       return;
     }
 
