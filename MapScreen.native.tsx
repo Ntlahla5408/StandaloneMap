@@ -1,19 +1,15 @@
 import MapView, { Region } from 'react-native-maps';
 import { StyleSheet, Text, View } from 'react-native';
+import { INITIAL_MAP_REGION } from './mapConfig';
 
-const initialRegion: Region = {
-  latitude: -33.9608,
-  longitude: 25.6022,
-  latitudeDelta: 0.04,
-  longitudeDelta: 0.04,
-};
+const initialRegion: Region = INITIAL_MAP_REGION;
 
 export default function MapScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>StandaloneMap</Text>
-        <Text style={styles.status}>Android native screen loaded</Text>
+        <Text style={styles.status}>Native map screen loaded</Text>
       </View>
 
       <View style={styles.mapContainer}>
