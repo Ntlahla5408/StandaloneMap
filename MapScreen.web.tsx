@@ -29,6 +29,7 @@ export default function MapScreen() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRefs = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const routeBoundsRef = useRef<maplibregl.LngLatBounds | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
   const [routeStatus, setRouteStatus] = useState('Calculating road route…');
@@ -36,6 +37,20 @@ export default function MapScreen() {
   const selectedMarker = MAP_MARKERS.find(
     (marker) => marker.id === selectedMarkerId,
   );
+
+  const showFullRoute = () => {
+    const map = mapRef.current;
+    const routeBounds = routeBoundsRef.current;
+    if (!map || !routeBounds) return;
+
+    markerRefs.current.forEach((marker) => marker.getPopup()?.remove());
+    setSelectedMarkerId(null);
+    map.fitBounds(routeBounds, {
+      padding: 56,
+      maxZoom: 15,
+      duration: 800,
+    });
+  };
 
   const focusMarker = (marker: MapMarkerData) => {
     setSelectedMarkerId(marker.id);
@@ -124,6 +139,7 @@ export default function MapScreen() {
           result.coordinates.forEach((coordinate) => {
             routeBounds.extend([coordinate.longitude, coordinate.latitude]);
           });
+          routeBoundsRef.current = routeBounds;
           map.fitBounds(routeBounds, {
             padding: 56,
             maxZoom: 15,
@@ -244,6 +260,17 @@ export default function MapScreen() {
             </Pressable>
           ))}
         </ScrollView>
+        <Pressable
+          accessibilityRole="button"
+          disabled={!routeBoundsRef.current}
+          onPress={showFullRoute}
+          style={[
+            styles.fullRouteButton,
+            !routeBoundsRef.current && styles.fullRouteButtonDisabled,
+          ]}
+        >
+          <Text style={styles.fullRouteButtonText}>Show full route</Text>
+        </Pressable>
       </View>
 
       <View style={styles.mapContainer}>
@@ -323,6 +350,22 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
     paddingRight: 8,
     gap: 8,
+  },
+  fullRouteButton: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: '#176b87',
+  },
+  fullRouteButtonDisabled: {
+    opacity: 0.45,
+  },
+  fullRouteButtonText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#ffffff',
   },
   markerButton: {
     paddingHorizontal: 12,
