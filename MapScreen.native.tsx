@@ -1,19 +1,55 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import MapView, { Marker, Polyline, Region } from 'react-native-maps';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { INITIAL_MAP_REGION } from './mapConfig';
 import { MAP_MARKERS, MapMarkerData } from './mapMarkers';
 import { MAP_ROUTES } from './mapRoutes';
+import { DrivingRouteResult, getDrivingRoute } from './routingService';
 
 const initialRegion: Region = INITIAL_MAP_REGION;
+
+function formatDistance(meters: number): string {
+  return meters >= 1000
+    ? `${(meters / 1000).toFixed(1)} km`
+    : `${Math.round(meters)} m`;
+}
+
+function formatDuration(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return minutes >= 60
+    ? `${Math.floor(minutes / 60)} hr ${minutes % 60} min`
+    : `${minutes} min`;
+}
 
 export default function MapScreen() {
   const mapRef = useRef<MapView | null>(null);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const [roadRoute, setRoadRoute] = useState<DrivingRouteResult | null>(null);
+  const [routeStatus, setRouteStatus] = useState('Calculating road route…');
 
   const selectedMarker = MAP_MARKERS.find(
     (marker) => marker.id === selectedMarkerId,
   );
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    getDrivingRoute(MAP_ROUTES[0], controller.signal)
+      .then((result) => {
+        setRoadRoute(result);
+        setRouteStatus(
+          `Road route · ${formatDistance(result.distanceMeters)} · ${formatDuration(result.durationSeconds)}`,
+        );
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const message = error instanceof Error ? error.message : 'Unknown routing error';
+        setRouteStatus(`Road route unavailable · ${message}`);
+        console.error('StandaloneMap: routing error', error);
+      });
+
+    return () => controller.abort();
+  }, []);
 
   const focusMarker = (marker: MapMarkerData) => {
     setSelectedMarkerId(marker.id);
@@ -32,12 +68,10 @@ export default function MapScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>StandaloneMap</Text>
         <Text style={styles.status}>
-          {selectedMarker
-            ? `${selectedMarker.title} selected`
-            : `Native map · ${MAP_MARKERS.length} shared marker(s) · ${MAP_ROUTES.length} sample route(s)`}
+          {selectedMarker ? `${selectedMarker.title} selected` : routeStatus}
         </Text>
         <Text style={styles.routeLabel}>
-          {MAP_ROUTES[0].title} · straight-line demonstration
+          {MAP_ROUTES[0].title} · real road route (driving)
         </Text>
         <ScrollView
           horizontal
@@ -75,16 +109,15 @@ export default function MapScreen() {
           showsScale
           onMapReady={() => console.log('StandaloneMap: native map is ready')}
         >
-          {MAP_ROUTES.map((route) => (
+          {roadRoute && (
             <Polyline
-              key={route.id}
-              coordinates={route.coordinates}
+              coordinates={roadRoute.coordinates}
               strokeColor="#176b87"
               strokeWidth={5}
               lineCap="round"
               lineJoin="round"
             />
-          ))}
+          )}
           {MAP_MARKERS.map((marker) => (
             <Marker
               key={marker.id}
