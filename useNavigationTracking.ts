@@ -9,7 +9,10 @@ interface CurrentCoordinate {
   longitude: number;
 }
 
-export function useNavigationTracking(route: DrivingRouteResult | null) {
+export function useNavigationTracking(
+  route: DrivingRouteResult | null,
+  onReroute: (currentLocation: CurrentCoordinate) => Promise<void>,
+) {
   const [isNavigating, setIsNavigating] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<CurrentCoordinate | null>(null);
   const [locationStatus, setLocationStatus] = useState('Navigation is stopped.');
@@ -19,6 +22,10 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
   const [distanceToNextInstructionMeters, setDistanceToNextInstructionMeters] = useState<number | null>(null);
   const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
   const startingRef = useRef(false);
+  const offRouteCountRef = useRef(0);
+  const reroutingRef = useRef(false);
+  const rerouteCallbackRef = useRef(onReroute);
+  rerouteCallbackRef.current = onReroute;
 
   const stopNavigation = () => {
     subscriptionRef.current?.remove();
@@ -29,6 +36,8 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
     setRouteProgress(null);
     setActiveInstructionIndex(0);
     setDistanceToNextInstructionMeters(null);
+    offRouteCountRef.current = 0;
+    reroutingRef.current = false;
   };
 
   const startNavigation = async () => {
@@ -89,6 +98,8 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
   useEffect(() => {
     setActiveInstructionIndex(0);
     setDistanceToNextInstructionMeters(null);
+    offRouteCountRef.current = 0;
+    reroutingRef.current = false;
   }, [route]);
 
   useEffect(() => {
@@ -97,6 +108,26 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
     const progress = calculateRouteProgress(currentLocation, route.coordinates);
     if (!progress) return;
     setRouteProgress(progress);
+
+    if (progress.distanceFromRouteMeters > 80) {
+      offRouteCountRef.current += 1;
+      if (offRouteCountRef.current >= 3 && !reroutingRef.current) {
+        reroutingRef.current = true;
+        setLocationStatus('You are off-route. Recalculating from your current location…');
+        rerouteCallbackRef.current(currentLocation)
+          .then(() => {
+            setLocationStatus('A new route has been calculated from your current location.');
+          })
+          .catch((error: unknown) => {
+            const message = error instanceof Error ? error.message : 'Unable to calculate a new route.';
+            setLocationStatus(`Automatic reroute failed: ${message}`);
+            reroutingRef.current = false;
+            offRouteCountRef.current = 0;
+          });
+      }
+    } else {
+      offRouteCountRef.current = 0;
+    }
 
     const instructionDistances = route.instructions.map((instruction) =>
       calculateDistanceAlongRoute(instruction.coordinate, route.coordinates),
