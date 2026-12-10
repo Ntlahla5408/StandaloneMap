@@ -397,6 +397,8 @@ export default function MapScreen() {
           currentLocation={navigation.currentLocation}
           locationAccuracy={navigation.locationAccuracy}
           routeProgress={navigation.routeProgress}
+          activeInstructionIndex={navigation.activeInstructionIndex}
+          distanceToNextInstructionMeters={navigation.distanceToNextInstructionMeters}
           onStart={navigation.startNavigation}
           onStop={navigation.stopNavigation}
         />
