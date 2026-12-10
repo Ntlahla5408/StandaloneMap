@@ -5,6 +5,8 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM } from './mapConfig';
 import { MapMarkerData } from './mapMarkers';
 import RouteDirections from './RouteDirections';
+import NavigationPanel from './NavigationPanel';
+import { useNavigationTracking } from './useNavigationTracking';
 import type { RouteInstruction } from './routingService';
 import { useRoutePlanner } from './useRoutePlanner';
 
@@ -31,6 +33,7 @@ export default function MapScreen() {
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRefs = useRef<Map<string, maplibregl.Marker>>(new Map());
   const routeBoundsRef = useRef<maplibregl.LngLatBounds | null>(null);
+  const currentLocationMarkerRef = useRef<maplibregl.Marker | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
   const {
@@ -48,6 +51,7 @@ export default function MapScreen() {
     removeStop,
   } = useRoutePlanner();
 
+  const navigation = useNavigationTracking(roadRoute);
   const selectedMarker = stops.find((stop) => stop.id === selectedMarkerId);
 
   const focusMarker = (marker: MapMarkerData) => {
@@ -103,6 +107,8 @@ export default function MapScreen() {
     return () => {
       markerRefs.current.forEach((marker) => marker.remove());
       markerRefs.current.clear();
+      currentLocationMarkerRef.current?.remove();
+      currentLocationMarkerRef.current = null;
       map.remove();
       mapRef.current = null;
       routeBoundsRef.current = null;
@@ -197,6 +203,34 @@ export default function MapScreen() {
     routeBoundsRef.current = bounds;
     map.fitBounds(bounds, { padding: 64, maxZoom: 15, duration: 800 });
   }, [roadRoute, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !navigation.isNavigating || !navigation.currentLocation) {
+      currentLocationMarkerRef.current?.remove();
+      currentLocationMarkerRef.current = null;
+      return;
+    }
+
+    if (!currentLocationMarkerRef.current) {
+      const markerElement = document.createElement('div');
+      markerElement.setAttribute('aria-label', 'Your current location');
+      markerElement.style.width = '18px';
+      markerElement.style.height = '18px';
+      markerElement.style.borderRadius = '50%';
+      markerElement.style.background = '#0878f9';
+      markerElement.style.border = '3px solid #ffffff';
+      markerElement.style.boxShadow = '0 1px 5px rgba(0,0,0,0.45)';
+      currentLocationMarkerRef.current = new maplibregl.Marker({ element: markerElement })
+        .setLngLat([navigation.currentLocation.longitude, navigation.currentLocation.latitude])
+        .addTo(map);
+    } else {
+      currentLocationMarkerRef.current.setLngLat([
+        navigation.currentLocation.longitude,
+        navigation.currentLocation.latitude,
+      ]);
+    }
+  }, [mapReady, navigation.isNavigating, navigation.currentLocation]);
 
   const focusInstruction = (instruction: RouteInstruction) => {
     setSelectedMarkerId(null);
@@ -333,6 +367,16 @@ export default function MapScreen() {
         <RouteDirections
           instructions={roadRoute?.instructions || []}
           onSelectInstruction={focusInstruction}
+        />
+        <NavigationPanel
+          route={roadRoute}
+          isNavigating={navigation.isNavigating}
+          locationStatus={navigation.locationStatus}
+          currentLocation={navigation.currentLocation}
+          locationAccuracy={navigation.locationAccuracy}
+          routeProgress={navigation.routeProgress}
+          onStart={navigation.startNavigation}
+          onStop={navigation.stopNavigation}
         />
 
       </ScrollView>
