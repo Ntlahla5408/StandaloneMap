@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { MAP_MARKERS, MapMarkerData } from './mapMarkers';
-import { MapRouteData } from './mapRoutes';
-import { DrivingRouteResult, getDrivingRoute } from './routingService';
-import { LocationSearchResult, searchLocations } from './locationSearchService';
+import * as Location from 'expo-location';
+import type { LocationSearchResult } from './locationSearchService';
+import { searchLocations } from './locationSearchService';
+import type { MapMarkerData } from './mapMarkers';
+import type { MapRouteData } from './mapRoutes';
+import { getDrivingRoute } from './routingService';
+import type { DrivingRouteResult } from './routingService';
+
+interface RouteCoordinate {
+  latitude: number;
+  longitude: number;
+}
 
 export function useRoutePlanner() {
-  const [stops, setStops] = useState<MapMarkerData[]>(MAP_MARKERS);
+  const [stops, setStops] = useState<MapMarkerData[]>([]);
+  const [routeOrigin, setRouteOrigin] = useState<RouteCoordinate | null>(null);
   const [roadRoute, setRoadRoute] = useState<DrivingRouteResult | null>(null);
-  const [routeStatus, setRouteStatus] = useState('Calculating road route…');
+  const [routeStatus, setRouteStatus] = useState('Search for a destination to plan your route.');
   const [isRouting, setIsRouting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<LocationSearchResult[]>([]);
@@ -18,43 +27,66 @@ export function useRoutePlanner() {
   const lastSearchStartedAtRef = useRef(0);
 
   useEffect(() => {
-    if (stops.length < 2) {
+    if (stops.length === 0) {
+      routeControllerRef.current?.abort();
+      setRouteOrigin(null);
       setRoadRoute(null);
-      setRouteStatus('Add at least two stops to calculate a route.');
+      setRouteStatus('Search for a destination to plan your route.');
       setIsRouting(false);
       return;
     }
 
     const controller = new AbortController();
+    routeControllerRef.current?.abort();
     routeControllerRef.current = controller;
-    const route: MapRouteData = {
-      id: 'planned-route',
-      title: 'Planned route',
-      description: 'A driving route through your selected stops in order.',
-      coordinates: stops.map((stop) => stop.coordinate),
-    };
-
     setIsRouting(true);
-    setRouteStatus('Calculating road route…');
+    setRoadRoute(null);
+    setRouteOrigin(null);
+    setRouteStatus('Getting your current location…');
 
-    const debounce = setTimeout(() => {
-      getDrivingRoute(route, controller.signal)
-        .then((result) => {
-          if (controller.signal.aborted) return;
-          setRoadRoute(result);
-          setRouteStatus('Route calculated');
-        })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          const message = error instanceof Error ? error.message : 'Unknown routing error';
-          setRoadRoute(null);
-          setRouteStatus(`Route unavailable · ${message}`);
-          console.error('StandaloneMap: routing error', error);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setIsRouting(false);
+    const debounce = setTimeout(async () => {
+      try {
+        const permission = await Location.requestForegroundPermissionsAsync();
+        if (controller.signal.aborted) return;
+        if (permission.status !== 'granted') {
+          setRouteStatus('Location permission is required to plan a route from your current location.');
+          setIsRouting(false);
+          return;
+        }
+
+        const position = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
         });
-    }, 1000);
+        if (controller.signal.aborted) return;
+
+        const origin = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        };
+        setRouteOrigin(origin);
+
+        const route: MapRouteData = {
+          id: 'planned-route',
+          title: 'Planned route',
+          description: 'A driving route from your current location through your selected destinations.',
+          coordinates: [origin, ...stops.map((stop) => stop.coordinate)],
+        };
+
+        setRouteStatus('Calculating driving route…');
+        const result = await getDrivingRoute(route, controller.signal);
+        if (controller.signal.aborted) return;
+        setRoadRoute(result);
+        setRouteStatus('Route calculated from your current location');
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const message = error instanceof Error ? error.message : 'Unknown routing error';
+        setRoadRoute(null);
+        setRouteStatus(`Route unavailable · ${message}`);
+        console.error('StandaloneMap: routing error', error);
+      } finally {
+        if (!controller.signal.aborted) setIsRouting(false);
+      }
+    }, 500);
 
     return () => {
       clearTimeout(debounce);
@@ -97,10 +129,9 @@ export function useRoutePlanner() {
     }
   };
 
-  const rerouteFromCurrentLocation = async (currentLocation: { latitude: number; longitude: number }) => {
-    const remainingStops = stops.slice(1);
-    if (remainingStops.length === 0) {
-      throw new Error('There is no destination remaining to reroute towards.');
+  const rerouteFromCurrentLocation = async (currentLocation: RouteCoordinate) => {
+    if (stops.length === 0) {
+      throw new Error('Add a destination before recalculating the route.');
     }
 
     routeControllerRef.current?.abort();
@@ -109,11 +140,12 @@ export function useRoutePlanner() {
     const reroute: MapRouteData = {
       id: 'automatic-reroute',
       title: 'Updated route',
-      description: 'A driving route recalculated from your current location.',
-      coordinates: [currentLocation, ...remainingStops.map((stop) => stop.coordinate)],
+      description: 'A driving route recalculated from your current location through the remaining destinations.',
+      coordinates: [currentLocation, ...stops.map((stop) => stop.coordinate)],
     };
 
     setIsRouting(true);
+    setRouteOrigin(currentLocation);
     setRouteStatus('Recalculating route from your current location…');
     try {
       const result = await getDrivingRoute(reroute, controller.signal);
@@ -154,7 +186,7 @@ export function useRoutePlanner() {
 
   return {
     stops,
-    setStops,
+    routeOrigin,
     roadRoute,
     routeStatus,
     isRouting,
