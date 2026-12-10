@@ -24,6 +24,7 @@ function formatDuration(seconds: number): string {
 export default function MapScreen() {
   const mapRef = useRef<MapView | null>(null);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const [mapReady, setMapReady] = useState(false);
   const [roadRoute, setRoadRoute] = useState<DrivingRouteResult | null>(null);
   const [routeStatus, setRouteStatus] = useState('Calculating road route…');
 
@@ -50,6 +51,15 @@ export default function MapScreen() {
 
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!mapReady || !roadRoute || !mapRef.current) return;
+
+    mapRef.current.fitToCoordinates(roadRoute.coordinates, {
+      edgePadding: { top: 48, right: 48, bottom: 48, left: 48 },
+      animated: true,
+    });
+  }, [mapReady, roadRoute]);
 
   const focusMarker = (marker: MapMarkerData) => {
     setSelectedMarkerId(marker.id);
@@ -107,7 +117,10 @@ export default function MapScreen() {
           initialRegion={initialRegion}
           showsCompass
           showsScale
-          onMapReady={() => console.log('StandaloneMap: native map is ready')}
+          onMapReady={() => {
+            console.log('StandaloneMap: native map is ready');
+            setMapReady(true);
+          }}
         >
           {roadRoute && (
             <>
