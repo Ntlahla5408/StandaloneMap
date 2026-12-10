@@ -4,6 +4,9 @@ import type { RouteInstruction } from './routingService';
 interface RouteDirectionsProps {
   instructions: RouteInstruction[];
   onSelectInstruction: (instruction: RouteInstruction) => void;
+  activeInstructionIndex?: number;
+  distanceToNextInstructionMeters?: number | null;
+  isNavigating?: boolean;
 }
 
 function formatDistance(meters: number): string {
@@ -34,6 +37,9 @@ function getManeuverSymbol(instruction: RouteInstruction): string {
 export default function RouteDirections({
   instructions,
   onSelectInstruction,
+  activeInstructionIndex = 0,
+  distanceToNextInstructionMeters = null,
+  isNavigating = false,
 }: RouteDirectionsProps) {
   if (!instructions.length) {
     return (
@@ -44,11 +50,11 @@ export default function RouteDirections({
     );
   }
 
-  const nextInstruction = instructions[0];
+  const nextInstruction = instructions[Math.min(activeInstructionIndex, instructions.length - 1)];
 
   return (
     <View style={styles.container}>
-      <Text style={styles.sectionTitle}>Next instruction</Text>
+      <Text style={styles.sectionTitle}>{isNavigating ? 'Upcoming manoeuvre' : 'Next instruction'}</Text>
       <View style={styles.nextCard}>
         <View style={styles.nextSymbol}>
           <Text style={styles.nextSymbolText}>{getManeuverSymbol(nextInstruction)}</Text>
@@ -56,7 +62,9 @@ export default function RouteDirections({
         <View style={styles.nextDetails}>
           <Text style={styles.nextInstruction}>{nextInstruction.instruction}</Text>
           <Text style={styles.nextMeta}>
-            In {formatDistance(nextInstruction.distanceMeters)} · {formatDuration(nextInstruction.durationSeconds)}
+            {isNavigating && distanceToNextInstructionMeters !== null
+              ? `In ${formatDistance(distanceToNextInstructionMeters)}`
+              : `In ${formatDistance(nextInstruction.distanceMeters)}`} · {formatDuration(nextInstruction.durationSeconds)}
           </Text>
         </View>
       </View>
@@ -66,7 +74,7 @@ export default function RouteDirections({
         <Pressable
           key={instruction.id}
           onPress={() => onSelectInstruction(instruction)}
-          style={styles.instructionRow}
+          style={[styles.instructionRow, isNavigating && index === activeInstructionIndex && styles.activeInstructionRow]}
           accessibilityRole="button"
           accessibilityLabel={`Show on map: ${instruction.instruction}`}
         >
@@ -117,6 +125,7 @@ const styles = StyleSheet.create({
   nextDetails: { flex: 1, minWidth: 0 },
   nextInstruction: { fontSize: 14, fontWeight: '700', color: '#172b3a' },
   nextMeta: { marginTop: 4, fontSize: 11, color: '#52616b' },
+  activeInstructionRow: { backgroundColor: '#e4f2f8', borderRadius: 8, paddingHorizontal: 7 },
   instructionRow: {
     flexDirection: 'row',
     alignItems: 'center',
