@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM } from './mapConfig';
 
-const initialCenter: [number, number] = [25.6022, -33.9608];
+const initialCenter: [number, number] = [
+  INITIAL_MAP_CENTER.longitude,
+  INITIAL_MAP_CENTER.latitude,
+];
 
 export default function MapScreen() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -18,7 +22,7 @@ export default function MapScreen() {
       container: mapContainerRef.current,
       style: 'https://tiles.openfreemap.org/styles/liberty',
       center: initialCenter,
-      zoom: 12,
+      zoom: INITIAL_MAP_ZOOM,
       attributionControl: true,
     });
 
