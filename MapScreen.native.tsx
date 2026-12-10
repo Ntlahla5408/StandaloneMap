@@ -1,6 +1,7 @@
-import MapView, { Region } from 'react-native-maps';
+import MapView, { Marker, Region } from 'react-native-maps';
 import { StyleSheet, Text, View } from 'react-native';
 import { INITIAL_MAP_REGION } from './mapConfig';
+import { MAP_MARKERS } from './mapMarkers';
 
 const initialRegion: Region = INITIAL_MAP_REGION;
 
@@ -9,7 +10,7 @@ export default function MapScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>StandaloneMap</Text>
-        <Text style={styles.status}>Native map screen loaded</Text>
+        <Text style={styles.status}>Native map · {MAP_MARKERS.length} shared marker(s)</Text>
       </View>
 
       <View style={styles.mapContainer}>
@@ -19,7 +20,16 @@ export default function MapScreen() {
           showsCompass
           showsScale
           onMapReady={() => console.log('StandaloneMap: native map is ready')}
-        />
+        >
+          {MAP_MARKERS.map((marker) => (
+            <Marker
+              key={marker.id}
+              coordinate={marker.coordinate}
+              title={marker.title}
+              description={marker.description}
+            />
+          ))}
+        </MapView>
       </View>
     </View>
   );
