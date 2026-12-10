@@ -93,6 +93,20 @@ export default function MapScreen() {
           });
 
           map.addLayer({
+            id: 'driving-route-casing',
+            type: 'line',
+            source: 'driving-route-source',
+            layout: {
+              'line-join': 'round',
+              'line-cap': 'round',
+            },
+            paint: {
+              'line-color': '#ffffff',
+              'line-width': 10,
+            },
+          });
+
+          map.addLayer({
             id: 'driving-route-line',
             type: 'line',
             source: 'driving-route-source',
@@ -101,8 +115,8 @@ export default function MapScreen() {
               'line-cap': 'round',
             },
             paint: {
-              'line-color': '#176b87',
-              'line-width': 5,
+              'line-color': '#0878f9',
+              'line-width': 6,
             },
           });
 
