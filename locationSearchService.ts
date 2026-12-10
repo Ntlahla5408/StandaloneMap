@@ -73,11 +73,26 @@ export async function searchLocations(
     `https://photon.komoot.io/api/?${parameters.toString()}`,
     {
       signal,
-      headers: { Accept: 'application/json' },
+      headers: {
+        Accept: 'application/json',
+        // Identify the app to the public Photon service instead of using
+        // the generic native networking client User-Agent.
+        'User-Agent': 'StandaloneMap/1.0 (https://github.com/Ntlahla5408/StandaloneMap)',
+      },
     },
   );
 
   if (!response.ok) {
+    if (response.status === 403) {
+      throw new Error(
+        'Photon refused this request (HTTP 403). The public geocoding service may have restricted this app or network; try again later.',
+      );
+    }
+    if (response.status === 429) {
+      throw new Error(
+        'Location search is temporarily rate-limited. Please wait a moment and try again.',
+      );
+    }
     throw new Error(`Location search returned HTTP ${response.status}.`);
   }
 
