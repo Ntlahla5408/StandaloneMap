@@ -4,6 +4,8 @@ import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM } from './mapConfig';
 import { MapMarkerData } from './mapMarkers';
+import RouteDirections from './RouteDirections';
+import { RouteInstruction } from './routingService';
 import { useRoutePlanner } from './useRoutePlanner';
 
 const initialCenter: [number, number] = [
@@ -196,6 +198,15 @@ export default function MapScreen() {
     map.fitBounds(bounds, { padding: 64, maxZoom: 15, duration: 800 });
   }, [roadRoute, mapReady]);
 
+  const focusInstruction = (instruction: RouteInstruction) => {
+    setSelectedMarkerId(null);
+    mapRef.current?.flyTo({
+      center: [instruction.coordinate.longitude, instruction.coordinate.latitude],
+      zoom: 16,
+      essential: true,
+    });
+  };
+
   const selectSearchResult = (result: (typeof searchResults)[number]) => {
     addStop(result);
     setSelectedMarkerId(null);
@@ -319,6 +330,11 @@ export default function MapScreen() {
         >
           <Text style={styles.fullRouteButtonText}>Show full route</Text>
         </Pressable>
+        <RouteDirections
+          instructions={roadRoute?.instructions || []}
+          onSelectInstruction={focusInstruction}
+        />
+
       </ScrollView>
 
       <View style={styles.mapContainer}>
