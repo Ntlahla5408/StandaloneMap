@@ -49,9 +49,10 @@ export default function MapScreen() {
     searchForLocations,
     addStop,
     removeStop,
+    rerouteFromCurrentLocation,
   } = useRoutePlanner();
 
-  const navigation = useNavigationTracking(roadRoute);
+  const navigation = useNavigationTracking(roadRoute, rerouteFromCurrentLocation);
   const selectedMarker = stops.find((stop) => stop.id === selectedMarkerId);
 
   const focusMarker = (marker: MapMarkerData) => {
