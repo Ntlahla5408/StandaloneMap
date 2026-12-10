@@ -37,6 +37,7 @@ export default function MapScreen() {
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
   const {
     stops,
+    routeOrigin,
     roadRoute,
     routeStatus,
     isRouting,
@@ -131,11 +132,11 @@ export default function MapScreen() {
         <View style={styles.legend}>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, styles.startDot]} />
-            <Text style={styles.legendText}>Start</Text>
+            <Text style={styles.legendText}>Your location</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, styles.waypointDot]} />
-            <Text style={styles.legendText}>Stop</Text>
+            <Text style={styles.legendText}>Waypoint</Text>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, styles.destinationDot]} />
@@ -190,14 +191,14 @@ export default function MapScreen() {
         <Text style={styles.attribution}>Place search: Photon · © OpenStreetMap contributors · Routing: OSRM.</Text>
 
         <View style={styles.stopsHeading}>
-          <Text style={styles.sectionTitle}>Your route ({stops.length} stops)</Text>
+          <Text style={styles.sectionTitle}>Your destinations ({stops.length})</Text>
           <Text style={styles.stopsHint}>Added in travel order</Text>
         </View>
         {stops.map((stop, index) => (
           <View key={stop.id} style={styles.stopRow}>
             <View style={[
               styles.stopNumber,
-              index === 0 ? styles.startNumber : index === stops.length - 1 ? styles.destinationNumber : styles.waypointNumber,
+              index === 0 ? styles.destinationNumber : styles.waypointNumber,
             ]}>
               <Text style={styles.stopNumberText}>{index + 1}</Text>
             </View>
@@ -282,19 +283,16 @@ export default function MapScreen() {
               pinColor="#0878f9"
             />
           )}
+          {routeOrigin && !navigation.isNavigating && (
+            <Marker coordinate={routeOrigin} title="Your current location" description="Route starting point" pinColor="#16a34a" />
+          )}
           {stops.map((stop, index) => (
             <Marker
               key={stop.id}
               coordinate={stop.coordinate}
               title={stop.title}
               description={stop.description}
-              pinColor={
-                index === 0
-                  ? '#16a34a'
-                  : index === stops.length - 1
-                    ? '#dc2626'
-                    : '#176b87'
-              }
+              pinColor={index === 0 ? '#dc2626' : '#176b87'}
               onPress={() => setSelectedMarkerId(stop.id)}
             />
           ))}
