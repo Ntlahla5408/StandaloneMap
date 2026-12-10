@@ -5,11 +5,25 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM } from './mapConfig';
 import { MAP_MARKERS, MapMarkerData } from './mapMarkers';
 import { MAP_ROUTES } from './mapRoutes';
+import { DrivingRouteResult, getDrivingRoute } from './routingService';
 
 const initialCenter: [number, number] = [
   INITIAL_MAP_CENTER.longitude,
   INITIAL_MAP_CENTER.latitude,
 ];
+
+function formatDistance(meters: number): string {
+  return meters >= 1000
+    ? `${(meters / 1000).toFixed(1)} km`
+    : `${Math.round(meters)} m`;
+}
+
+function formatDuration(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return minutes >= 60
+    ? `${Math.floor(minutes / 60)} hr ${minutes % 60} min`
+    : `${minutes} min`;
+}
 
 export default function MapScreen() {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -17,6 +31,7 @@ export default function MapScreen() {
   const markerRefs = useRef<Map<string, maplibregl.Marker>>(new Map());
   const [mapReady, setMapReady] = useState(false);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const [routeStatus, setRouteStatus] = useState('Calculating road route…');
 
   const selectedMarker = MAP_MARKERS.find(
     (marker) => marker.id === selectedMarkerId,
@@ -37,10 +52,9 @@ export default function MapScreen() {
   };
 
   useEffect(() => {
-    if (!mapContainerRef.current) {
-      return;
-    }
+    if (!mapContainerRef.current) return;
 
+    const controller = new AbortController();
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: 'https://tiles.openfreemap.org/styles/liberty',
@@ -50,7 +64,6 @@ export default function MapScreen() {
     });
 
     mapRef.current = map;
-
     map.addControl(
       new maplibregl.NavigationControl({ showCompass: true }),
       'top-right',
@@ -58,44 +71,51 @@ export default function MapScreen() {
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
     map.once('load', () => {
-      MAP_ROUTES.forEach((route) => {
-        const sourceId = `route-source-${route.id}`;
-        const layerId = `route-line-${route.id}`;
-
-        map.addSource(sourceId, {
-          type: 'geojson',
-          data: {
-            type: 'Feature',
-            properties: {
-              routeId: route.id,
-              title: route.title,
-            },
-            geometry: {
-              type: 'LineString',
-              coordinates: route.coordinates.map((coordinate) => [
-                coordinate.longitude,
-                coordinate.latitude,
-              ]),
-            },
-          },
-        });
-
-        map.addLayer({
-          id: layerId,
-          type: 'line',
-          source: sourceId,
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-          },
-          paint: {
-            'line-color': '#176b87',
-            'line-width': 5,
-          },
-        });
-      });
-
       setMapReady(true);
+
+      getDrivingRoute(MAP_ROUTES[0], controller.signal)
+        .then((result: DrivingRouteResult) => {
+          if (controller.signal.aborted) return;
+
+          map.addSource('driving-route-source', {
+            type: 'geojson',
+            data: {
+              type: 'Feature',
+              properties: { routeId: MAP_ROUTES[0].id },
+              geometry: {
+                type: 'LineString',
+                coordinates: result.coordinates.map((coordinate) => [
+                  coordinate.longitude,
+                  coordinate.latitude,
+                ]),
+              },
+            },
+          });
+
+          map.addLayer({
+            id: 'driving-route-line',
+            type: 'line',
+            source: 'driving-route-source',
+            layout: {
+              'line-join': 'round',
+              'line-cap': 'round',
+            },
+            paint: {
+              'line-color': '#176b87',
+              'line-width': 5,
+            },
+          });
+
+          setRouteStatus(
+            `Road route · ${formatDistance(result.distanceMeters)} · ${formatDuration(result.durationSeconds)}`,
+          );
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          const message = error instanceof Error ? error.message : 'Unknown routing error';
+          setRouteStatus(`Road route unavailable · ${message}`);
+          console.error('StandaloneMap: routing error', error);
+        });
     });
 
     map.on('error', (event) => {
@@ -106,18 +126,13 @@ export default function MapScreen() {
       const popupContent = document.createElement('div');
       const title = document.createElement('strong');
       const description = document.createElement('p');
-
       title.textContent = marker.title;
       description.textContent = marker.description;
       description.style.margin = '6px 0 0';
-
       popupContent.append(title, description);
 
       const popup = new maplibregl.Popup({ offset: 25 }).setDOMContent(popupContent);
-
-      popup.on('open', () => {
-        setSelectedMarkerId(marker.id);
-      });
+      popup.on('open', () => setSelectedMarkerId(marker.id));
       popup.on('close', () => {
         setSelectedMarkerId((currentId) =>
           currentId === marker.id ? null : currentId,
@@ -128,11 +143,11 @@ export default function MapScreen() {
         .setLngLat([marker.coordinate.longitude, marker.coordinate.latitude])
         .setPopup(popup)
         .addTo(map);
-
       markerRefs.current.set(marker.id, mapMarker);
     });
 
     return () => {
+      controller.abort();
       map.remove();
       mapRef.current = null;
       markerRefs.current.clear();
@@ -148,11 +163,11 @@ export default function MapScreen() {
             {selectedMarker
               ? `${selectedMarker.title} selected`
               : mapReady
-                ? `Map ready · ${MAP_MARKERS.length} shared marker(s) · ${MAP_ROUTES.length} sample route(s)`
+                ? routeStatus
                 : 'Loading map…'}
           </Text>
           <Text style={styles.routeLabel}>
-            {MAP_ROUTES[0].title} · straight-line demonstration
+            {MAP_ROUTES[0].title} · real road route (driving)
           </Text>
         </View>
         <ScrollView
