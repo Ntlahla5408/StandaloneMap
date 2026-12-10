@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Location from 'expo-location';
-import type { DrivingRouteResult, RouteInstruction } from './routingService';
+import type { DrivingRouteResult } from './routingService';
 import { calculateDistanceAlongRoute, calculateRouteProgress } from './routeProgress';
 import type { RouteProgress } from './routeProgress';
 
@@ -87,6 +87,11 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
   };
 
   useEffect(() => {
+    setActiveInstructionIndex(0);
+    setDistanceToNextInstructionMeters(null);
+  }, [route]);
+
+  useEffect(() => {
     if (!isNavigating || !currentLocation || !route) return;
 
     const progress = calculateRouteProgress(currentLocation, route.coordinates);
@@ -103,15 +108,16 @@ export function useNavigationTracking(route: DrivingRouteResult | null) {
       route.instructions.length - 1,
       Math.max(0, passedInstructionIndex + 1),
     );
+    const resolvedNextIndex = Math.max(activeInstructionIndex, nextIndex);
 
-    setActiveInstructionIndex((currentIndex) => Math.max(currentIndex, nextIndex));
-    const selectedInstructionDistance = instructionDistances[nextIndex];
+    setActiveInstructionIndex(resolvedNextIndex);
+    const selectedInstructionDistance = instructionDistances[resolvedNextIndex];
     setDistanceToNextInstructionMeters(
       selectedInstructionDistance === undefined
         ? null
         : Math.max(0, selectedInstructionDistance - progress.distanceTravelledMeters),
     );
-  }, [route, currentLocation, isNavigating]);
+  }, [route, currentLocation, isNavigating, activeInstructionIndex]);
 
   useEffect(() => {
     if (!route && isNavigating) stopNavigation();
