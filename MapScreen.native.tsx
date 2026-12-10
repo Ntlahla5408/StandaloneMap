@@ -11,6 +11,8 @@ import {
 import { INITIAL_MAP_REGION } from './mapConfig';
 import { MapMarkerData } from './mapMarkers';
 import RouteDirections from './RouteDirections';
+import NavigationPanel from './NavigationPanel';
+import { useNavigationTracking } from './useNavigationTracking';
 import type { RouteInstruction } from './routingService';
 import { useRoutePlanner } from './useRoutePlanner';
 
@@ -48,6 +50,7 @@ export default function MapScreen() {
     removeStop,
   } = useRoutePlanner();
 
+  const navigation = useNavigationTracking(roadRoute);
   const selectedMarker = stops.find((stop) => stop.id === selectedMarkerId);
 
   useEffect(() => {
@@ -218,6 +221,16 @@ export default function MapScreen() {
           instructions={roadRoute?.instructions || []}
           onSelectInstruction={focusInstruction}
         />
+        <NavigationPanel
+          route={roadRoute}
+          isNavigating={navigation.isNavigating}
+          locationStatus={navigation.locationStatus}
+          currentLocation={navigation.currentLocation}
+          locationAccuracy={navigation.locationAccuracy}
+          routeProgress={navigation.routeProgress}
+          onStart={navigation.startNavigation}
+          onStop={navigation.stopNavigation}
+        />
 
       </ScrollView>
 
@@ -247,6 +260,14 @@ export default function MapScreen() {
                 lineJoin="round"
               />
             </>
+          )}
+          {navigation.currentLocation && navigation.isNavigating && (
+            <Marker
+              coordinate={navigation.currentLocation}
+              title="Your current location"
+              description="Live device location"
+              pinColor="#0878f9"
+            />
           )}
           {stops.map((stop, index) => (
             <Marker
