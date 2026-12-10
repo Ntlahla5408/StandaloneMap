@@ -89,7 +89,7 @@ export default function NavigationPanel({
           )}
         </>
       )}
-      {!route && <Text style={styles.detail}>Calculate a route with at least two stops before starting navigation.</Text>}
+      {!route && <Text style={styles.detail}>Add at least one destination to calculate a route from your current location.</Text>}
       <Text style={styles.note}>Location updates run only while navigation is active and the app is in the foreground. Select Stop navigation to end tracking.</Text>
     </View>
   );
