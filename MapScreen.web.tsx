@@ -120,6 +120,16 @@ export default function MapScreen() {
             },
           });
 
+          const routeBounds = new maplibregl.LngLatBounds();
+          result.coordinates.forEach((coordinate) => {
+            routeBounds.extend([coordinate.longitude, coordinate.latitude]);
+          });
+          map.fitBounds(routeBounds, {
+            padding: 56,
+            maxZoom: 15,
+            duration: 800,
+          });
+
           setRouteStatus(
             `Road route · ${formatDistance(result.distanceMeters)} · ${formatDuration(result.durationSeconds)}`,
           );
