@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { RouteInstruction } from './routingService';
+import type { RouteInstruction } from './routingService';
 
 interface RouteDirectionsProps {
   instructions: RouteInstruction[];
