@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from 'react';
+import { MAP_MARKERS, MapMarkerData } from './mapMarkers';
+import { MapRouteData } from './mapRoutes';
+import { DrivingRouteResult, getDrivingRoute } from './routingService';
+import { LocationSearchResult, searchLocations } from './locationSearchService';
+
+export function useRoutePlanner() {
+  const [stops, setStops] = useState<MapMarkerData[]>(MAP_MARKERS);
+  const [roadRoute, setRoadRoute] = useState<DrivingRouteResult | null>(null);
+  const [routeStatus, setRouteStatus] = useState('Calculating road route…');
+  const [isRouting, setIsRouting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<LocationSearchResult[]>([]);
+  const [searchStatus, setSearchStatus] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+  const searchControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (stops.length < 2) {
+      setRoadRoute(null);
+      setRouteStatus('Add at least two stops to calculate a route.');
+      setIsRouting(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const route: MapRouteData = {
+      id: 'planned-route',
+      title: 'Planned route',
+      description: 'A driving route through your selected stops in order.',
+      coordinates: stops.map((stop) => stop.coordinate),
+    };
+
+    setIsRouting(true);
+    setRouteStatus('Calculating road route…');
+
+    getDrivingRoute(route, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setRoadRoute(result);
+        setRouteStatus('Route calculated');
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const message = error instanceof Error ? error.message : 'Unknown routing error';
+        setRoadRoute(null);
+        setRouteStatus(`Route unavailable · ${message}`);
+        console.error('StandaloneMap: routing error', error);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsRouting(false);
+      });
+
+    return () => controller.abort();
+  }, [stops]);
+
+  useEffect(() => () => searchControllerRef.current?.abort(), []);
+
+  const searchForLocations = async () => {
+    searchControllerRef.current?.abort();
+    const controller = new AbortController();
+    searchControllerRef.current = controller;
+    setIsSearching(true);
+    setSearchResults([]);
+    setSearchStatus('Searching OpenStreetMap…');
+
+    try {
+      const results = await searchLocations(searchQuery, controller.signal);
+      if (controller.signal.aborted) return;
+      setSearchResults(results);
+      setSearchStatus(results.length ? `${results.length} places found` : 'No matching places found.');
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const message = error instanceof Error ? error.message : 'Location search failed.';
+      setSearchStatus(message);
+    } finally {
+      if (!controller.signal.aborted) setIsSearching(false);
+    }
+  };
+
+  const addStop = (result: LocationSearchResult) => {
+    setStops((currentStops) => {
+      if (currentStops.some((stop) => stop.id === result.id)) return currentStops;
+      return [
+        ...currentStops,
+        {
+          id: result.id,
+          title: result.title,
+          description: result.displayName,
+          coordinate: result.coordinate,
+        },
+      ];
+    });
+    setSearchQuery('');
+    setSearchResults([]);
+    setSearchStatus(`Added ${result.title} to your route.`);
+  };
+
+  const removeStop = (stopId: string) => {
+    setStops((currentStops) => currentStops.filter((stop) => stop.id !== stopId));
+  };
+
+  return {
+    stops,
+    setStops,
+    roadRoute,
+    routeStatus,
+    isRouting,
+    searchQuery,
+    setSearchQuery,
+    searchResults,
+    searchStatus,
+    isSearching,
+    searchForLocations,
+    addStop,
+    removeStop,
+  };
+}
