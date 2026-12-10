@@ -14,6 +14,7 @@ export function useRoutePlanner() {
   const [searchStatus, setSearchStatus] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const searchControllerRef = useRef<AbortController | null>(null);
+  const routeControllerRef = useRef<AbortController | null>(null);
   const lastSearchStartedAtRef = useRef(0);
 
   useEffect(() => {
@@ -25,6 +26,7 @@ export function useRoutePlanner() {
     }
 
     const controller = new AbortController();
+    routeControllerRef.current = controller;
     const route: MapRouteData = {
       id: 'planned-route',
       title: 'Planned route',
@@ -57,6 +59,7 @@ export function useRoutePlanner() {
     return () => {
       clearTimeout(debounce);
       controller.abort();
+      if (routeControllerRef.current === controller) routeControllerRef.current = null;
     };
   }, [stops]);
 
@@ -91,6 +94,39 @@ export function useRoutePlanner() {
       setSearchStatus(message);
     } finally {
       if (!controller.signal.aborted) setIsSearching(false);
+    }
+  };
+
+  const rerouteFromCurrentLocation = async (currentLocation: { latitude: number; longitude: number }) => {
+    const remainingStops = stops.slice(1);
+    if (remainingStops.length === 0) {
+      throw new Error('There is no destination remaining to reroute towards.');
+    }
+
+    routeControllerRef.current?.abort();
+    const controller = new AbortController();
+    routeControllerRef.current = controller;
+    const reroute: MapRouteData = {
+      id: 'automatic-reroute',
+      title: 'Updated route',
+      description: 'A driving route recalculated from your current location.',
+      coordinates: [currentLocation, ...remainingStops.map((stop) => stop.coordinate)],
+    };
+
+    setIsRouting(true);
+    setRouteStatus('Recalculating route from your current location…');
+    try {
+      const result = await getDrivingRoute(reroute, controller.signal);
+      if (controller.signal.aborted) return;
+      setRoadRoute(result);
+      setRouteStatus('Route automatically updated');
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const message = error instanceof Error ? error.message : 'Unknown routing error';
+      setRouteStatus(`Automatic reroute failed · ${message}`);
+      throw error;
+    } finally {
+      if (!controller.signal.aborted) setIsRouting(false);
     }
   };
 
@@ -130,5 +166,6 @@ export function useRoutePlanner() {
     searchForLocations,
     addStop,
     removeStop,
+    rerouteFromCurrentLocation,
   };
 }
