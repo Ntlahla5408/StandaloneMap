@@ -57,7 +57,7 @@ export default function NavigationPanel({
     Math.min(activeInstructionIndex, Math.max(route.instructions.length - 1, 0))
   ];
   const routeKey = route
-    ? `${route.coordinates[0]?.latitude},${route.coordinates[0]?.longitude}:${route.coordinates.length}:${route.instructions.length}`
+    ? `${route.coordinates[0]?.latitude},${route.coordinates[0]?.longitude}:${route.coordinates[route.coordinates.length - 1]?.latitude},${route.coordinates[route.coordinates.length - 1]?.longitude}:${route.coordinates.length}:${route.instructions.length}:${Math.round(route.distanceMeters)}`
     : 'no-route';
 
   const speakInstruction = (instruction: string, distance: number | null) => {
