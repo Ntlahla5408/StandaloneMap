@@ -214,9 +214,11 @@ export default function MapScreen() {
         <Text style={styles.status}>
           {selectedMarker
             ? `${selectedMarker.title} selected`
-            : roadRoute
-              ? `${routeStatus} · ${formatDistance(roadRoute.distanceMeters)} · ${formatDuration(roadRoute.durationSeconds)}`
-              : routeStatus}
+            : isRouting
+              ? 'Updating route…'
+              : roadRoute
+                ? `${routeStatus} · ${formatDistance(roadRoute.distanceMeters)} · ${formatDuration(roadRoute.durationSeconds)}`
+                : routeStatus}
         </Text>
         <Text style={styles.routeLabel}>Route planner · driving</Text>
 
@@ -279,7 +281,7 @@ export default function MapScreen() {
             <Text style={styles.addLabel}>+ Add stop</Text>
           </Pressable>
         ))}
-        <Text style={styles.attribution}>Place search by OpenStreetMap contributors.</Text>
+        <Text style={styles.attribution}>Place search: Photon · © OpenStreetMap contributors · Routing: OSRM.</Text>
 
         <View style={styles.stopsHeading}>
           <Text style={styles.sectionTitle}>Your route ({stops.length} stops)</Text>
