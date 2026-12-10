@@ -7,6 +7,7 @@ import type { RouteProgress } from './routeProgress';
 interface NavigationPanelProps {
   route: DrivingRouteResult | null;
   isNavigating: boolean;
+  hasArrived: boolean;
   locationStatus: string;
   currentLocation: { latitude: number; longitude: number } | null;
   locationAccuracy: number | null;
@@ -60,6 +61,7 @@ function createVoiceAnnouncement(instruction: string, distance: number | null): 
 export default function NavigationPanel({
   route,
   isNavigating,
+  hasArrived,
   locationStatus,
   currentLocation,
   locationAccuracy,
@@ -74,6 +76,7 @@ export default function NavigationPanel({
   const lastSpokenKeyRef = useRef<string | null>(null);
   const lastAnnouncedDistanceRef = useRef<number | null>(null);
   const previousRouteKeyRef = useRef<string | null>(null);
+  const arrivalAnnouncementRef = useRef(false);
   const activeInstruction = route?.instructions[
     Math.min(activeInstructionIndex, Math.max(route.instructions.length - 1, 0))
   ];
@@ -129,6 +132,23 @@ export default function NavigationPanel({
     });
     setVoiceStatus('Voice guidance is on.');
   }, [routeKey, isNavigating, voiceGuidanceEnabled, activeInstruction?.id, activeInstruction?.instruction, distanceToNextInstructionMeters]);
+
+  useEffect(() => {
+    if (!hasArrived) {
+      arrivalAnnouncementRef.current = false;
+      return;
+    }
+    if (voiceGuidanceEnabled && !arrivalAnnouncementRef.current) {
+      arrivalAnnouncementRef.current = true;
+      Speech.stop();
+      Speech.speak('You have arrived at your destination.', {
+        language: 'en-ZA',
+        rate: 0.95,
+        onError: () => setVoiceStatus('Voice guidance could not speak. Check your device speech settings.'),
+      });
+      setVoiceStatus('You have arrived at your destination.');
+    }
+  }, [hasArrived, voiceGuidanceEnabled]);
 
   useEffect(() => {
     if (!isNavigating) {
@@ -191,7 +211,7 @@ export default function NavigationPanel({
           {isNavigating ? 'Stop navigation' : 'Start navigation'}
         </Text>
       </Pressable>
-      {isNavigating && route?.instructions.length ? (
+      {(isNavigating || hasArrived) && route?.instructions.length ? (
         <View style={styles.voiceContainer}>
           <Pressable
             accessibilityRole="button"
