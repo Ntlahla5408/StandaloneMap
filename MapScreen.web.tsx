@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { INITIAL_MAP_CENTER, INITIAL_MAP_ZOOM } from './mapConfig';
-import { MAP_MARKERS, MapMarkerData } from './mapMarkers';
-import { MAP_ROUTES } from './mapRoutes';
-import { DrivingRouteResult, getDrivingRoute } from './routingService';
+import { MapMarkerData } from './mapMarkers';
+import { useRoutePlanner } from './useRoutePlanner';
 
 const initialCenter: [number, number] = [
   INITIAL_MAP_CENTER.longitude,
@@ -32,25 +31,22 @@ export default function MapScreen() {
   const routeBoundsRef = useRef<maplibregl.LngLatBounds | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
-  const [routeStatus, setRouteStatus] = useState('Calculating road route…');
+  const {
+    stops,
+    roadRoute,
+    routeStatus,
+    isRouting,
+    searchQuery,
+    setSearchQuery,
+    searchResults,
+    searchStatus,
+    isSearching,
+    searchForLocations,
+    addStop,
+    removeStop,
+  } = useRoutePlanner();
 
-  const selectedMarker = MAP_MARKERS.find(
-    (marker) => marker.id === selectedMarkerId,
-  );
-
-  const showFullRoute = () => {
-    const map = mapRef.current;
-    const routeBounds = routeBoundsRef.current;
-    if (!map || !routeBounds) return;
-
-    markerRefs.current.forEach((marker) => marker.getPopup()?.remove());
-    setSelectedMarkerId(null);
-    map.fitBounds(routeBounds, {
-      padding: 56,
-      maxZoom: 15,
-      duration: 800,
-    });
-  };
+  const selectedMarker = stops.find((stop) => stop.id === selectedMarkerId);
 
   const focusMarker = (marker: MapMarkerData) => {
     setSelectedMarkerId(marker.id);
@@ -66,10 +62,23 @@ export default function MapScreen() {
     }
   };
 
+  const showFullRoute = () => {
+    const map = mapRef.current;
+    const routeBounds = routeBoundsRef.current;
+    if (!map || !routeBounds) return;
+
+    markerRefs.current.forEach((marker) => marker.getPopup()?.remove());
+    setSelectedMarkerId(null);
+    map.fitBounds(routeBounds, {
+      padding: 64,
+      maxZoom: 15,
+      duration: 800,
+    });
+  };
+
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
-    const controller = new AbortController();
     const map = new maplibregl.Map({
       container: mapContainerRef.current,
       style: 'https://tiles.openfreemap.org/styles/liberty',
@@ -84,194 +93,233 @@ export default function MapScreen() {
       'top-right',
     );
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
-
-    map.once('load', () => {
-      setMapReady(true);
-
-      getDrivingRoute(MAP_ROUTES[0], controller.signal)
-        .then((result: DrivingRouteResult) => {
-          if (controller.signal.aborted) return;
-
-          map.addSource('driving-route-source', {
-            type: 'geojson',
-            data: {
-              type: 'Feature',
-              properties: { routeId: MAP_ROUTES[0].id },
-              geometry: {
-                type: 'LineString',
-                coordinates: result.coordinates.map((coordinate) => [
-                  coordinate.longitude,
-                  coordinate.latitude,
-                ]),
-              },
-            },
-          });
-
-          map.addLayer({
-            id: 'driving-route-casing',
-            type: 'line',
-            source: 'driving-route-source',
-            layout: {
-              'line-join': 'round',
-              'line-cap': 'round',
-            },
-            paint: {
-              'line-color': '#ffffff',
-              'line-width': 10,
-            },
-          });
-
-          map.addLayer({
-            id: 'driving-route-line',
-            type: 'line',
-            source: 'driving-route-source',
-            layout: {
-              'line-join': 'round',
-              'line-cap': 'round',
-            },
-            paint: {
-              'line-color': '#0878f9',
-              'line-width': 6,
-            },
-          });
-
-          const routeBounds = new maplibregl.LngLatBounds();
-          result.coordinates.forEach((coordinate) => {
-            routeBounds.extend([coordinate.longitude, coordinate.latitude]);
-          });
-          routeBoundsRef.current = routeBounds;
-          map.fitBounds(routeBounds, {
-            padding: 56,
-            maxZoom: 15,
-            duration: 800,
-          });
-
-          setRouteStatus(
-            `Road route · ${formatDistance(result.distanceMeters)} · ${formatDuration(result.durationSeconds)}`,
-          );
-        })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          const message = error instanceof Error ? error.message : 'Unknown routing error';
-          setRouteStatus(`Road route unavailable · ${message}`);
-          console.error('StandaloneMap: routing error', error);
-        });
-    });
-
+    map.once('load', () => setMapReady(true));
     map.on('error', (event) => {
       console.error('StandaloneMap: web map error', event.error);
     });
 
-    MAP_MARKERS.forEach((marker) => {
+    return () => {
+      markerRefs.current.forEach((marker) => marker.remove());
+      markerRefs.current.clear();
+      map.remove();
+      mapRef.current = null;
+      routeBoundsRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    markerRefs.current.forEach((marker) => marker.remove());
+    markerRefs.current.clear();
+
+    stops.forEach((stop, index) => {
       const popupContent = document.createElement('div');
       const title = document.createElement('strong');
       const description = document.createElement('p');
-      title.textContent = marker.title;
-      description.textContent = marker.description;
+      title.textContent = stop.title;
+      description.textContent = stop.description;
       description.style.margin = '6px 0 0';
       popupContent.append(title, description);
 
       const popup = new maplibregl.Popup({ offset: 25 }).setDOMContent(popupContent);
-      popup.on('open', () => setSelectedMarkerId(marker.id));
+      popup.on('open', () => setSelectedMarkerId(stop.id));
       popup.on('close', () => {
         setSelectedMarkerId((currentId) =>
-          currentId === marker.id ? null : currentId,
+          currentId === stop.id ? null : currentId,
         );
       });
 
       const markerColor =
-        marker.id === MAP_MARKERS[0].id
+        index === 0
           ? '#16a34a'
-          : marker.id === MAP_MARKERS[MAP_MARKERS.length - 1].id
+          : index === stops.length - 1
             ? '#dc2626'
             : '#176b87';
 
       const mapMarker = new maplibregl.Marker({ color: markerColor })
-        .setLngLat([marker.coordinate.longitude, marker.coordinate.latitude])
+        .setLngLat([stop.coordinate.longitude, stop.coordinate.latitude])
         .setPopup(popup)
         .addTo(map);
-      markerRefs.current.set(marker.id, mapMarker);
+      markerRefs.current.set(stop.id, mapMarker);
+    });
+  }, [stops, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    if (map.getLayer('driving-route-line')) map.removeLayer('driving-route-line');
+    if (map.getLayer('driving-route-casing')) map.removeLayer('driving-route-casing');
+    if (map.getSource('driving-route-source')) map.removeSource('driving-route-source');
+    routeBoundsRef.current = null;
+
+    if (!roadRoute || roadRoute.coordinates.length < 2) return;
+
+    const feature: GeoJSON.Feature<GeoJSON.LineString> = {
+      type: 'Feature',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: roadRoute.coordinates.map((coordinate) => [
+          coordinate.longitude,
+          coordinate.latitude,
+        ]),
+      },
+    };
+
+    map.addSource('driving-route-source', {
+      type: 'geojson',
+      data: feature,
     });
 
-    return () => {
-      controller.abort();
-      map.remove();
-      mapRef.current = null;
-      markerRefs.current.clear();
-    };
-  }, []);
+    map.addLayer({
+      id: 'driving-route-casing',
+      type: 'line',
+      source: 'driving-route-source',
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 10 },
+    });
+
+    map.addLayer({
+      id: 'driving-route-line',
+      type: 'line',
+      source: 'driving-route-source',
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: { 'line-color': '#0878f9', 'line-width': 6 },
+    });
+
+    const bounds = new maplibregl.LngLatBounds();
+    roadRoute.coordinates.forEach((coordinate) => {
+      bounds.extend([coordinate.longitude, coordinate.latitude]);
+    });
+    routeBoundsRef.current = bounds;
+    map.fitBounds(bounds, { padding: 64, maxZoom: 15, duration: 800 });
+  }, [roadRoute, mapReady]);
+
+  const selectSearchResult = (result: (typeof searchResults)[number]) => {
+    addStop(result);
+    setSelectedMarkerId(null);
+  };
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>StandaloneMap</Text>
-          <Text style={styles.status}>
-            {selectedMarker
-              ? `${selectedMarker.title} selected`
-              : mapReady
-                ? routeStatus
-                : 'Loading map…'}
-          </Text>
-          <Text style={styles.routeLabel}>
-            {MAP_ROUTES[0].title} · real road route (driving)
-          </Text>
-          <View style={styles.legend}>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, styles.startDot]} />
-              <Text style={styles.legendText}>Start</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, styles.waypointDot]} />
-              <Text style={styles.legendText}>Intermediate stop</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendDot, styles.destinationDot]} />
-              <Text style={styles.legendText}>Destination</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={styles.routeSwatch} />
-              <Text style={styles.legendText}>Driving route</Text>
-            </View>
+      <ScrollView
+        style={styles.header}
+        contentContainerStyle={styles.headerContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.title}>StandaloneMap</Text>
+        <Text style={styles.status}>
+          {selectedMarker
+            ? `${selectedMarker.title} selected`
+            : roadRoute
+              ? `${routeStatus} · ${formatDistance(roadRoute.distanceMeters)} · ${formatDuration(roadRoute.durationSeconds)}`
+              : routeStatus}
+        </Text>
+        <Text style={styles.routeLabel}>Route planner · driving</Text>
+
+        <View style={styles.legend}>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, styles.startDot]} />
+            <Text style={styles.legendText}>Start</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, styles.waypointDot]} />
+            <Text style={styles.legendText}>Stop</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendDot, styles.destinationDot]} />
+            <Text style={styles.legendText}>Destination</Text>
+          </View>
+          <View style={styles.legendItem}>
+            <View style={styles.routeSwatch} />
+            <Text style={styles.legendText}>Driving route</Text>
           </View>
         </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.markerList}
-        >
-          {MAP_MARKERS.map((marker) => (
-            <Pressable
-              key={marker.id}
-              onPress={() => focusMarker(marker)}
-              style={[
-                styles.markerButton,
-                selectedMarkerId === marker.id && styles.markerButtonSelected,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.markerButtonText,
-                  selectedMarkerId === marker.id && styles.markerButtonTextSelected,
-                ]}
-              >
-                {marker.title}
-              </Text>
+
+        <Text style={styles.sectionTitle}>Find a place to add</Text>
+        <View style={styles.searchRow}>
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onSubmitEditing={searchForLocations}
+            placeholder="Search an address or place"
+            placeholderTextColor="#71818a"
+            returnKeyType="search"
+            style={styles.searchInput}
+            accessibilityLabel="Search for a place"
+          />
+          <Pressable
+            accessibilityRole="button"
+            disabled={isSearching || searchQuery.trim().length < 3}
+            onPress={searchForLocations}
+            style={[
+              styles.searchButton,
+              (isSearching || searchQuery.trim().length < 3) && styles.disabledButton,
+            ]}
+          >
+            <Text style={styles.searchButtonText}>
+              {isSearching ? 'Searching…' : 'Search'}
+            </Text>
+          </Pressable>
+        </View>
+        {!!searchStatus && <Text style={styles.searchStatus}>{searchStatus}</Text>}
+        {searchResults.map((result) => (
+          <Pressable
+            key={result.id}
+            onPress={() => selectSearchResult(result)}
+            style={styles.searchResult}
+          >
+            <Text style={styles.searchResultTitle}>{result.title}</Text>
+            <Text style={styles.searchResultDescription} numberOfLines={2}>
+              {result.displayName}
+            </Text>
+            <Text style={styles.addLabel}>+ Add stop</Text>
+          </Pressable>
+        ))}
+        <Text style={styles.attribution}>Place search by OpenStreetMap contributors.</Text>
+
+        <View style={styles.stopsHeading}>
+          <Text style={styles.sectionTitle}>Your route ({stops.length} stops)</Text>
+          <Text style={styles.stopsHint}>Added in travel order</Text>
+        </View>
+        {stops.map((stop, index) => (
+          <View key={stop.id} style={styles.stopRow}>
+            <View style={[
+              styles.stopNumber,
+              index === 0 ? styles.startNumber : index === stops.length - 1 ? styles.destinationNumber : styles.waypointNumber,
+            ]}>
+              <Text style={styles.stopNumberText}>{index + 1}</Text>
+            </View>
+            <Pressable style={styles.stopDetails} onPress={() => focusMarker(stop)}>
+              <Text style={styles.stopTitle} numberOfLines={1}>{stop.title}</Text>
+              <Text style={styles.stopDescription} numberOfLines={1}>{stop.description}</Text>
             </Pressable>
-          ))}
-        </ScrollView>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${stop.title}`}
+              onPress={() => {
+                removeStop(stop.id);
+                setSelectedMarkerId(null);
+              }}
+              style={styles.removeButton}
+            >
+              <Text style={styles.removeButtonText}>Remove</Text>
+            </Pressable>
+          </View>
+        ))}
+
         <Pressable
           accessibilityRole="button"
-          disabled={!routeBoundsRef.current}
+          disabled={!roadRoute || isRouting}
           onPress={showFullRoute}
-          style={[
-            styles.fullRouteButton,
-            !routeBoundsRef.current && styles.fullRouteButtonDisabled,
-          ]}
+          style={[styles.fullRouteButton, (!roadRoute || isRouting) && styles.disabledButton]}
         >
           <Text style={styles.fullRouteButtonText}>Show full route</Text>
         </Pressable>
-      </View>
+      </ScrollView>
 
       <View style={styles.mapContainer}>
         <div ref={mapContainerRef} style={styles.map} />
@@ -281,33 +329,17 @@ export default function MapScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    minHeight: 0,
-    backgroundColor: '#ffffff',
-  },
+  container: { flex: 1, minHeight: 0, backgroundColor: '#ffffff' },
   header: {
-    paddingTop: 20,
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    maxHeight: '56%',
+    flexGrow: 0,
+    paddingHorizontal: 18,
     backgroundColor: '#e8f2f6',
   },
-  title: {
-    fontSize: 22,
-    fontWeight: '600',
-    color: '#172b3a',
-  },
-  status: {
-    marginTop: 4,
-    fontSize: 13,
-    color: '#52616b',
-  },
-  routeLabel: {
-    marginTop: 5,
-    fontSize: 12,
-    color: '#176b87',
-  },
-
+  headerContent: { paddingTop: 20, paddingBottom: 14 },
+  title: { fontSize: 22, fontWeight: '700', color: '#172b3a' },
+  status: { marginTop: 4, fontSize: 13, color: '#52616b' },
+  routeLabel: { marginTop: 5, fontSize: 12, color: '#176b87', fontWeight: '600' },
   legend: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -316,84 +348,80 @@ const styles = StyleSheet.create({
     rowGap: 7,
     marginTop: 9,
   },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendDot: { width: 9, height: 9, borderRadius: 5 },
+  startDot: { backgroundColor: '#16a34a' },
+  waypointDot: { backgroundColor: '#176b87' },
+  destinationDot: { backgroundColor: '#dc2626' },
+  routeSwatch: { width: 18, height: 4, borderRadius: 2, backgroundColor: '#0878f9' },
+  legendText: { fontSize: 11, color: '#52616b' },
+  sectionTitle: { marginTop: 13, fontSize: 13, fontWeight: '700', color: '#244452' },
+  searchRow: { flexDirection: 'row', gap: 8, marginTop: 7 },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    borderWidth: 1,
+    borderColor: '#b8cbd3',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#ffffff',
+    color: '#172b3a',
+    fontSize: 13,
   },
-  legendDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-  },
-  startDot: {
-    backgroundColor: '#16a34a',
-  },
-  waypointDot: {
+  searchButton: {
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 10,
     backgroundColor: '#176b87',
   },
-  destinationDot: {
-    backgroundColor: '#dc2626',
+  searchButtonText: { color: '#ffffff', fontWeight: '700', fontSize: 12 },
+  disabledButton: { opacity: 0.45 },
+  searchStatus: { marginTop: 6, fontSize: 11, color: '#52616b' },
+  searchResult: {
+    marginTop: 7,
+    padding: 10,
+    borderRadius: 9,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#d4e1e6',
   },
-  routeSwatch: {
-    width: 18,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#0878f9',
+  searchResultTitle: { fontSize: 12, fontWeight: '700', color: '#172b3a' },
+  searchResultDescription: { marginTop: 2, fontSize: 10, color: '#52616b' },
+  addLabel: { marginTop: 4, fontSize: 11, fontWeight: '700', color: '#176b87' },
+  attribution: { marginTop: 5, fontSize: 9, color: '#71818a' },
+  stopsHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  stopsHint: { marginTop: 13, fontSize: 10, color: '#71818a' },
+  stopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginTop: 8,
+    padding: 8,
+    borderRadius: 9,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#d4e1e6',
   },
-  legendText: {
-    fontSize: 11,
-    color: '#52616b',
-  },
-  markerList: {
-    paddingTop: 12,
-    paddingBottom: 2,
-    paddingRight: 8,
-    gap: 8,
-  },
+  stopNumber: { width: 23, height: 23, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  startNumber: { backgroundColor: '#16a34a' },
+  waypointNumber: { backgroundColor: '#176b87' },
+  destinationNumber: { backgroundColor: '#dc2626' },
+  stopNumberText: { color: '#ffffff', fontSize: 11, fontWeight: '700' },
+  stopDetails: { flex: 1, minWidth: 0 },
+  stopTitle: { color: '#244452', fontSize: 12, fontWeight: '700' },
+  stopDescription: { marginTop: 2, color: '#71818a', fontSize: 10 },
+  removeButton: { paddingHorizontal: 8, paddingVertical: 6 },
+  removeButtonText: { color: '#b42318', fontSize: 10, fontWeight: '700' },
   fullRouteButton: {
     alignSelf: 'flex-start',
     marginTop: 10,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: 18,
     backgroundColor: '#176b87',
   },
-  fullRouteButtonDisabled: {
-    opacity: 0.45,
-  },
-  fullRouteButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#ffffff',
-  },
-  markerButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 18,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#b8cbd3',
-  },
-  markerButtonSelected: {
-    backgroundColor: '#176b87',
-    borderColor: '#176b87',
-  },
-  markerButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#244452',
-  },
-  markerButtonTextSelected: {
-    color: '#ffffff',
-  },
-  mapContainer: {
-    flex: 1,
-    minHeight: 0,
-    backgroundColor: '#dce8ed',
-  },
-  map: {
-    width: '100%',
-    height: '100%',
-  },
+  fullRouteButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
+  mapContainer: { flex: 1, minHeight: 180, backgroundColor: '#dce8ed' },
+  map: { width: '100%', height: '100%' },
 });
